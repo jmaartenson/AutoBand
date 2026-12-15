@@ -11,72 +11,25 @@ local function to_wstring(text)
     return text or ""
 end
 
-local function get_unique_commands(commands)
-    local unique = {}
-    local ordered = {}
-
-    if type(commands) ~= "table" then
-        return ordered
-    end
-
-    for i = 1, #commands do
-        local command = commands[i]
-        if type(command) == "string" and command ~= "" and not unique[command] then
-            unique[command] = true
-            ordered[#ordered + 1] = command
-        end
-    end
-
-    return ordered
-end
-
 local function build_summary_text(details)
-    local player_count = tonumber(details and details.player_count) or 0
-
-    if player_count > 0 then
-        return "You got promoted to WB leader in an existing " .. tostring(player_count) .. "-player warband.\n"
-            .. "AutoBand switched off risky settings to avoid unexpected kicks."
-    end
-
-    return "You got promoted to WB leader in an existing warband.\n"
-        .. "AutoBand switched off risky settings to avoid unexpected kicks."
+    local count = tonumber(details.player_count) or 0
+    local size = count > 0 and (tostring(count) .. "-player ") or ""
+    return "You got promoted to WB leader in an existing " .. size .. "warband.\n"
+        .. "To turn a setting back on, use its command or Open Config."
 end
 
 local function build_details_text(details)
-    local lines = {}
-    local disabled_items = details and details.disabled_items or nil
+    local items = details.disabled_items or {}
+    if #items == 0 then return "No settings were changed." end
 
-    if type(disabled_items) == "table" and #disabled_items > 0 then
-        lines[#lines + 1] = "Turned off:"
-        for i = 1, #disabled_items do
-            local item = disabled_items[i]
-            local label = item and item.label or nil
-            if type(label) == "string" and label ~= "" then
-                lines[#lines + 1] = "- " .. label
-            end
-        end
-    else
-        lines[#lines + 1] = "No settings were changed."
+    local lines = { "Turned off to prevent unexpected kicks" }
+    for _, item in ipairs(items) do
+        lines[#lines + 1] = "- " .. item.label .. " (" .. item.command .. ")"
     end
-
-    if details and details.template_reset_from then
-        lines[#lines + 1] = ""
-        lines[#lines + 1] = "Also changed:"
+    if details.template_reset_from then
         lines[#lines + 1] = "- default template reset from "
-            .. tostring(details.template_reset_from)
-            .. " to "
-            .. tostring(details.template_reset_to or AB_const.EMPTY_TEMPLATE)
+            .. tostring(details.template_reset_from) .. " to " .. tostring(details.template_reset_to or AB_const.EMPTY_TEMPLATE)
     end
-
-    local commands = get_unique_commands(details and details.reenable)
-    if #commands > 0 then
-        lines[#lines + 1] = ""
-        lines[#lines + 1] = "Slash re-enable: " .. table.concat(commands, ", ")
-    end
-
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Or use \"Open Config\" to review or re-enable these settings."
-
     return table.concat(lines, "\n")
 end
 

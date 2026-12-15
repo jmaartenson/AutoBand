@@ -1,5 +1,5 @@
 -- AutoBand Tools tab (default): Manage Players, Manual Search for Players (with
--- advertising options and auto-search), and Organize, in the original order.
+-- advertising options and auto-search), Organize and Outgoing PMs.
 AutoBandWindowTools = {}
 
 AutoBandWindowTools.name = "AutoBandWindowToolsTab"
@@ -7,6 +7,7 @@ AutoBandWindowTools.name = "AutoBandWindowToolsTab"
 local C = AutoBandWindowCommon
 local P = AutoBandWindowTools.name
 local refreshing = false
+local pm_fields_ready = false
 
 AutoBandWindowTools.tools_data = {
     [AB_const.KICK_OFFLINE] = { button = "KickOfflineCheckBox", label = "KickOfflineLabel", func_kick = AutoBand.cmd_kick_toofar, func_print = AutoBand.cmd_list_offline },
@@ -221,17 +222,19 @@ local function refresh_purpose_text(editable)
 end
 
 -- Disabled buttons keep a transparent overlay so the reason stays hoverable.
-function AutoBandWindowTools.RefreshActionButtons()
+local last_purpose_editable
+function AutoBandWindowTools.RefreshActionButtons(changes_only)
     for _, button in ipairs(GATED_BUTTONS) do
         local ok = ACTIONS[button]()
-        ButtonSetDisabledFlag(P .. button, ok ~= true)
-        WindowSetShowing(P .. button .. "DisabledHover", ok ~= true)
+        C.set_action_enabled(P .. button, ok, changes_only)
     end
     local purpose_editable = ACTIONS.PurposeComboBox() == true
+    if changes_only and last_purpose_editable == purpose_editable then return end
     ComboBoxSetDisabledFlag(P .. "PurposeComboBox", false)
     local rgb = purpose_editable and C.TEXT or C.DIM
     LabelSetTextColor(P .. "PurposeLabel", rgb[1], rgb[2], rgb[3])
     refresh_purpose_text(purpose_editable)
+    last_purpose_editable = purpose_editable
 end
 
 -- Handler gate: re-check before any work; when unavailable only refresh the buttons
@@ -244,8 +247,7 @@ local function ready(action)
     end
     local button = BUTTON_OF[action] or action
     local ok = ACTIONS[button]()
-    ButtonSetDisabledFlag(P .. button, ok ~= true)
-    WindowSetShowing(P .. button .. "DisabledHover", ok ~= true)
+    C.set_action_enabled(P .. button, ok)
     return false
 end
 
@@ -260,6 +262,7 @@ function AutoBandWindowTools.RefreshSearchChannelControls()
 end
 
 local function refresh_purpose()
+    last_purpose_editable = nil
     local index = 1
     for i, key in ipairs(AutoBandWindowTools.purpose_keys) do
         if key == AutoBand.current_purpose then
@@ -273,6 +276,8 @@ function AutoBandWindowTools.Initialize()
     C.label(P .. "KickLabel", "Manage Players", C.HEADER)
     C.label(P .. "SearchRoleLabel", "Manual Search for Players", C.HEADER)
     C.label(P .. "OrganizeHeader", "Organize", C.HEADER)
+    C.label(P .. "PmLimitLabel", "Limit PMs per character", C.TEXT)
+    ButtonSetText(P .. "PmLimitApplyButton", L"Apply")
     ButtonSetText(P .. "PrintButton", L"Print")
     ButtonSetText(P .. "KickButton", L"Kick")
     ButtonSetText(P .. "ZoneVoteButton", L"ZoneVote")
@@ -302,7 +307,8 @@ function AutoBandWindowTools.Initialize()
         ButtonSetCheckButtonFlag(P .. func.button, true)
     end
     C.init_checks(P, { "SearchRoleChan1", "SearchRoleChanT4", "SearchRoleChan5", "DiscordReq", "NoMic", "AutoFormSearch",
-        "AutoSearch", "AutoPartyNote", "NotifyBuffs", "PrintRole", "ArrivalTags" })
+        "AutoSearch", "AutoPartyNote", "NotifyBuffs", "PrintRole", "ArrivalTags", "PmLimit" })
+    pm_fields_ready = true
     AutoBandWindowTools.ResetSearchChannels()
 
     -- static purpose list (never rebuilt on refresh)
@@ -349,8 +355,48 @@ local function default_preset_name()
     return tostring(name)
 end
 
-function AutoBandWindowTools.Refresh(_opts)
+-- The checkbox is immediate. The three numbers are applied together.
+local function refresh_pm_limits()
+    local s = AutoBand.saved
+    C.set_edit(P .. "PmCountEditBox", tostring(s.pm_limit_count or AB_const.PM_LIMIT_COUNT))
+    C.set_edit(P .. "PmSecondsEditBox", tostring(s.pm_limit_seconds or AB_const.PM_LIMIT_SECONDS))
+    C.set_edit(P .. "PmMinutesEditBox", tostring(s.pm_limit_minutes or AB_const.PM_LIMIT_MINUTES))
+    ButtonSetDisabledFlag(P .. "PmLimitApplyButton", true)
+end
+
+function AutoBandWindowTools.OnPmLimitTextChanged()
+    if refreshing or not pm_fields_ready then return end
+    local s = AutoBand.saved
+    local same = C.edit_text(P .. "PmCountEditBox") == tostring(s.pm_limit_count)
+        and C.edit_text(P .. "PmSecondsEditBox") == tostring(s.pm_limit_seconds)
+        and C.edit_text(P .. "PmMinutesEditBox") == tostring(s.pm_limit_minutes)
+    ButtonSetDisabledFlag(P .. "PmLimitApplyButton", same)
+end
+
+function AutoBandWindowTools.OnPmLimitCheckBox()
+    AutoBand.set_pm_limit(ButtonGetPressedFlag(P .. "PmLimitCheckBox") == true)
+end
+
+function AutoBandWindowTools.OnPmLimitApply()
+    AutoBand.set_pm_limit(saved("pm_limit_enabled"),
+        C.parse_whole(C.edit_text(P .. "PmCountEditBox")) or 0,
+        C.parse_whole(C.edit_text(P .. "PmSecondsEditBox")),
+        C.parse_whole(C.edit_text(P .. "PmMinutesEditBox")))
+end
+
+function AutoBandWindowTools.OnPmLimitEscape()
+    refresh_pm_limits()
+end
+
+function AutoBandWindowTools.Refresh(opts)
     refreshing = true
+    local limiting = saved("pm_limit_enabled")
+    C.check(P .. "PmLimitCheckBox", limiting)
+    local pm_color = limiting and C.TEXT or C.DIM
+    C.label(P .. "PmCountLabel", "PMs", pm_color)
+    C.label(P .. "PmSecondsLabel", "Within (s)", pm_color)
+    C.label(P .. "PmMinutesLabel", "Pause (min)", pm_color)
+    if opts and opts.pm_limit_changed then refresh_pm_limits() end
     for fid, func in pairs(AutoBandWindowTools.tools_data) do
         C.check(P .. func.button, kick_filters()[fid] == true)
     end
@@ -373,7 +419,7 @@ function AutoBandWindowTools.Refresh(_opts)
 end
 
 function AutoBandWindowTools.Show()
-    AutoBandWindowTools.Refresh({})
+    AutoBandWindowTools.Refresh({ pm_limit_changed = true })
     WindowSetShowing(AutoBandWindowTools.name, true)
 end
 
@@ -573,6 +619,7 @@ function AutoBandWindowTools.OnArrivalTagsCheckBox()
 end
 
 local LABEL_TARGETS = {
+    PmLimitLabel = "PmLimit",
     DiscordReqLabel = "DiscordReq", NoMicLabel = "NoMic", AutoFormSearchLabel = "AutoFormSearch",
     AutoSearchLabel = "AutoSearch", AutoPartyNoteLabel = "AutoPartyNote", NotifyBuffsLabel = "NotifyBuffs",
     PrintRoleLabel = "PrintRole", ArrivalTagsLabel = "ArrivalTags",
@@ -655,6 +702,12 @@ local function kick_tooltip()
 end
 
 local TOOLTIPS = {
+    PmLimitHeader = "Limits AutoBand tells separately for each character. Kicks still work.",
+    PmLimitCheckBox = "Pauses tells to a character who reaches the limit.\nBlock AutoBand PMs still stops all tells.",
+    PmCountLabel = "Number of tells that starts the pause (1-99).",
+    PmSecondsLabel = "Count tells over 1-" .. AB_const.PM_LIMIT_MAX_SECONDS .. " seconds (up to 1 hour).",
+    PmMinutesLabel = "Minutes to pause tells (1-9999). Skipped tells do not extend the pause.",
+    PmLimitApplyButton = "Saves all three values. Enter applies and Escape cancels edits.",
     FormWarbandButton = function()
         if AutoBand.is_warband_enabled() ~= true then
             return "Forms a warband from your party.\nAlso turns warband features on."
@@ -702,6 +755,9 @@ local TOOLTIPS = {
     SearchRoleChanT4CheckBox = "Manual search posts in /t4.",
     SearchRoleChan5CheckBox = "Manual search posts in LFG.",
 }
+TOOLTIPS.PmCountEditBox = TOOLTIPS.PmCountLabel
+TOOLTIPS.PmSecondsEditBox = TOOLTIPS.PmSecondsLabel
+TOOLTIPS.PmMinutesEditBox = TOOLTIPS.PmMinutesLabel
 
 -- Previews only run for an available action (built on hover, never on refresh).
 local PREVIEWS = {

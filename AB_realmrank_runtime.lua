@@ -14,6 +14,17 @@ local REALMRANK_MISSING_CSV_AUTO_RETRY_SECONDS = rr_const.REALMRANK_MISSING_CSV_
 local ONLINE_MONITOR_INTERVAL_SECONDS = rr_const.ONLINE_MONITOR_INTERVAL_SECONDS or 60
 local ONLINE_MONITOR_STARTUP_DELAY_SECONDS = rr_const.ONLINE_MONITOR_STARTUP_DELAY_SECONDS or 10
 
+-- Only scheduled jobs share a read. Nil means unattempted, false means
+-- the read failed. Each job still owns its timer and combat delay.
+local loaded_this_update, changed_this_update
+local function refresh_once(force)
+    if loaded_this_update == nil then
+        loaded_this_update, changed_this_update = AutoBand.refresh_realmrank_cache(force)
+    end
+    return loaded_this_update, changed_this_update
+end
+local monitor_options = { refresh = refresh_once }
+
 local function is_realmrank_work_suspended_for_combat()
     if type(AutoBand.should_suspend_realmrank_refresh_for_combat) == "function" then
         return AutoBand.should_suspend_realmrank_refresh_for_combat() == true
@@ -28,6 +39,8 @@ local function mark_combat_resume_deferred(key)
 end
 
 local function clear_combat_resume_deferred(key)
+    -- False means combat blocked the job and its delay has not been drawn yet.
+    if not AutoBand.combat_resume_waits or AutoBand.combat_resume_waits[key] == nil then return end
     if type(AutoBand.clear_combat_resume_deferred) == "function" then
         AutoBand.clear_combat_resume_deferred(key)
     end
@@ -50,16 +63,6 @@ local function reset_realmstats_startup_runtime()
 end
 
 local function tick_realmstats_startup_delay(elapsed)
-    if type(AutoBand.is_realmrank_soft_disabled) == "function" and AutoBand.is_realmrank_soft_disabled() then
-        AutoBand.realmstats_startup_pending = false
-        AutoBand.realmstats_startup_announced = false
-        AutoBand.realmstats_startup_delay_elapsed = 0
-        AutoBand.realmstats_startup_has_csv = false
-        AutoBand.realmstats_startup_force_attempted = false
-        clear_combat_resume_deferred("realmstats_startup")
-        return
-    end
-
     local stats_startup_waiting =
         AutoBand.saved and
         AutoBand.saved.realmstats_enabled == true and
@@ -84,7 +87,7 @@ local function tick_realmstats_startup_delay(elapsed)
         return
     end
     if type(AutoBand.realmstats_try_emit_startup_if_ready) == "function" then
-        AutoBand.realmstats_try_emit_startup_if_ready()
+        AutoBand.realmstats_try_emit_startup_if_ready(refresh_once)
     end
 end
 
@@ -101,7 +104,7 @@ local function maybe_report_realmstats_after_refresh(csv_fresh, csv_changed)
             return
         end
         if type(AutoBand.realmstats_try_emit_startup_if_ready) == "function" then
-            AutoBand.realmstats_try_emit_startup_if_ready()
+            AutoBand.realmstats_try_emit_startup_if_ready(refresh_once)
         end
         if AutoBand.realmstats_startup_pending ~= true and type(AutoBand.realmstats_maybe_report_shift) == "function" then
             AutoBand.realmstats_maybe_report_shift(csv_fresh, csv_changed)
@@ -115,20 +118,6 @@ local function maybe_report_realmstats_after_refresh(csv_fresh, csv_changed)
 end
 
 local function tick_realmrank_refresh(elapsed)
-    if not (AutoBand.saved and AutoBand.saved.realmrank_lookup_enabled == true) then
-        AutoBand.realmrank_refresh_elapsed = 0
-        reset_realmstats_startup_runtime()
-        clear_combat_resume_deferred("realmrank_refresh")
-        return
-    end
-
-    if type(AutoBand.is_realmrank_soft_disabled) == "function" and AutoBand.is_realmrank_soft_disabled() then
-        AutoBand.realmrank_refresh_elapsed = 0
-        reset_realmstats_startup_runtime()
-        clear_combat_resume_deferred("realmrank_refresh")
-        return
-    end
-
     local rr_refresh_interval = REALMRANK_REFRESH_DEFAULT_SECONDS
     if type(AutoBand.get_realmrank_refresh_interval_seconds) == "function" then
         rr_refresh_interval = AutoBand.get_realmrank_refresh_interval_seconds()
@@ -158,7 +147,7 @@ local function tick_realmrank_refresh(elapsed)
     end
 
     AutoBand.realmrank_refresh_elapsed = 0
-    local csv_loaded, csv_changed = AutoBand.refresh_realmrank_cache(csv_auto_suppressed)
+    local csv_loaded, csv_changed = refresh_once(csv_auto_suppressed)
     local csv_fresh = csv_loaded == true
     if csv_fresh and AutoBand.is_realmrank_data_stale and AutoBand.is_realmrank_data_stale() then
         csv_fresh = false
@@ -177,7 +166,10 @@ local function tick_online_monitor_runtime(elapsed)
     local has_online_monitors =
         type(AutoBand.online_monitor_groups) == "table" and
         next(AutoBand.online_monitor_groups) ~= nil
-    if not has_online_monitors then
+    -- Monitoring is independent of warband automation, but it must respect
+    -- the CSV switch and the normal refresh worker's missing-file retry delay.
+    if not has_online_monitors or not AutoBand.saved or AutoBand.saved.realmrank_lookup_enabled ~= true or
+       (AutoBand.is_realmrank_csv_auto_refresh_suppressed and AutoBand.is_realmrank_csv_auto_refresh_suppressed()) then
         AutoBand.online_monitor_elapsed = 0
         AutoBand.online_monitor_startup_delay_elapsed = 0
         clear_combat_resume_deferred("online_monitor_startup")
@@ -210,9 +202,9 @@ local function tick_online_monitor_runtime(elapsed)
             else
                 local startup_printed = false
                 if type(rr_fn.try_emit_online_monitor_startup_state) == "function" then
-                    startup_printed = rr_fn.try_emit_online_monitor_startup_state() == true
+                    startup_printed = rr_fn.try_emit_online_monitor_startup_state(monitor_options) == true
                 elseif type(AutoBand.try_emit_online_monitor_startup_state) == "function" then
-                    startup_printed = AutoBand.try_emit_online_monitor_startup_state() == true
+                    startup_printed = AutoBand.try_emit_online_monitor_startup_state(monitor_options) == true
                 end
                 if startup_printed then
                     AutoBand.online_monitor_startup_delay_elapsed = 0
@@ -241,9 +233,9 @@ local function tick_online_monitor_runtime(elapsed)
 
     AutoBand.online_monitor_elapsed = 0
     if type(rr_fn.run_online_monitor_tick) == "function" then
-        rr_fn.run_online_monitor_tick()
+        rr_fn.run_online_monitor_tick(monitor_options)
     elseif type(AutoBand.run_online_monitor_tick) == "function" then
-        AutoBand.run_online_monitor_tick()
+        AutoBand.run_online_monitor_tick(monitor_options)
     end
 end
 
@@ -336,7 +328,18 @@ end
 
 -- Runtime tick entrypoint. Keep ordering stable: stats startup, CSV refresh, monitor tick.
 function AutoBand.realmrank_update_runtime(elapsed)
-    tick_realmstats_startup_delay(elapsed)
-    tick_realmrank_refresh(elapsed)
+    loaded_this_update, changed_this_update = nil, nil
+    local enabled = AutoBand.saved and AutoBand.saved.realmrank_lookup_enabled == true
+    if enabled and not (AutoBand.realmrank_soft_disabled and AutoBand.is_realmrank_soft_disabled()) then
+        tick_realmstats_startup_delay(elapsed)
+    end
+    -- Startup may itself discover a missing CSV and no usable fallback.
+    if enabled and not AutoBand.realmrank_soft_disabled then
+        tick_realmrank_refresh(elapsed)
+    else
+        AutoBand.realmrank_refresh_elapsed = 0
+        reset_realmstats_startup_runtime()
+        clear_combat_resume_deferred("realmrank_refresh")
+    end
     tick_online_monitor_runtime(elapsed)
 end

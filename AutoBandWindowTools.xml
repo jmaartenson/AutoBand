@@ -750,6 +750,156 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
                 </EventHandlers>
             </Label>
+            <!-- Outgoing PMs. The full block in the global strip always takes priority. -->
+            <Window name="$parentPmLimitSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="0" y="673" />
+                    </Anchor>
+                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
+                        <AbsPoint x="0" y="673" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Window name="$parentPmLimitFrame" layer="background" handleinput="false">
+                <Size><AbsPoint x="576" y="84" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="701" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="$parentPmLimitHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="270" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="707" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="$parentPmLimitCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="703" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPmLimitCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="$parentPmLimitLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="242" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="334" y="707" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="$parentPmCountLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="44" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="749" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="$parentPmCountEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="2" taborder="1">
+                <Size><AbsPoint x="44" y="30" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="72" y="747" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Label name="$parentPmSecondsLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="96" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="128" y="749" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="$parentPmSecondsEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="2">
+                <Size><AbsPoint x="60" y="30" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="228" y="747" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Label name="$parentPmMinutesLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="114" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="749" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="$parentPmMinutesEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="3">
+                <Size><AbsPoint x="60" y="30" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="424" y="747" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Button name="$parentPmLimitApplyButton" inherits="EA_Button_DefaultResizeable">
+                <Size><AbsPoint x="84" y="39" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="492" y="742" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
         </Windows>
     </Window>
 </Windows>

@@ -10,40 +10,11 @@ function AutoBandWindowTemplateSave.Initialize()
 end
 
 function AutoBandWindowTemplateSave.OnOK()
-        local newname = tostring(TextEditBoxGetText(AutoBandWindowTemplateSave.name .. "NameEditBox"))
-        local newname_lower = newname:lower() -- For case-insensitive check
-
-        AB_util.debug("Attempting to save template with name: '" .. newname .. "'")
-
-        if newname == "" then
-                AB_util.print("[Error] Template name cannot be empty.")
-                AutoBandWindowTemplateSave.Hide() -- Hides the save dialog
-                return
-        end
-
-        -- Check against special names like <Warband>, <Automatic> using the existing function
-        if AutoBandWindowTemplate.is_special_template(newname) then
-                AB_util.print("[Error] '" .. newname .. "' is a reserved name and cannot be used for templates.")
-                AutoBandWindowTemplateSave.Hide()
-                return
-        end
-
-        -- Add the specific check for "distance" (case-insensitive)
-        if newname_lower == "distance" then
-                AB_util.print("[Error] 'distance' is a reserved keyword and cannot be used for template names.")
-                AutoBandWindowTemplateSave.Hide()
-                return
-        end
-
-        -- If all checks pass and callback exists
-        if AutoBandWindowTemplateSave.callback then
-                AutoBandWindowTemplateSave.Hide()
-                AutoBandWindowTemplateSave.callback(newname) -- Proceed to save
-        else
-                -- This case should ideally not happen if ShowModal was called correctly
-                AB_util.debug("Error: Save OK pressed but no callback was set.")
-                AutoBandWindowTemplateSave.Hide()
-        end
+    local name = tostring(TextEditBoxGetText(AutoBandWindowTemplateSave.name .. "NameEditBox"))
+    AutoBandWindowTemplateSave.Hide()
+    if AutoBand.valid_template_name(name) and AutoBandWindowTemplateSave.callback then
+        AutoBandWindowTemplateSave.callback(name)
+    end
 end
 
 function AutoBandWindowTemplateSave.OnCancel()

@@ -368,7 +368,8 @@ function AB_template.match(wb_obj, wb_dist, roles_not_taken, bins, temp_definiti
     AB_util.debug("AB_template.match: Applying template. Template total slots: " .. template_size)
     local loop_watchdog = 0
 
-    for tgid = 1, #temp_definition do
+    -- Distance sorting reserves the remaining groups for distant players.
+    for tgid = 1, math.min(#temp_definition, effective_max_groups) do
       if watchdog_triggered_in_template then break end
             if not wb_dist[tgid] then wb_dist[tgid] = {} end
 

@@ -231,11 +231,11 @@ function ACTIONS.OrgButton()
     return true
 end
 
-function AutoBandWindowTemplate.RefreshActionButtons()
-    for _, button in ipairs({ "ApplyButton", "OrgSelectedButton", "OrgButton" }) do
+local gated_buttons = { "ApplyButton", "OrgSelectedButton", "OrgButton" }
+function AutoBandWindowTemplate.RefreshActionButtons(changes_only)
+    for _, button in ipairs(gated_buttons) do
         local ok = ACTIONS[button]()
-        ButtonSetDisabledFlag(P .. button, ok ~= true)
-        WindowSetShowing(P .. button .. "DisabledHover", ok ~= true)
+        C.set_action_enabled(P .. button, ok, changes_only)
     end
 end
 

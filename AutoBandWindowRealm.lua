@@ -1,4 +1,4 @@
--- AutoBand Realm tab: realm stats, warband leaders, Enemy markgroups and realm-rank
+-- AutoBand Realm tab: realm stats, warband leaders, Enemy Markgroups and realm-rank
 -- data, each action next to its settings. Everything that needs CSV/Enemy data is gated early
 -- by read-only checks (AutoBandWindowCommon); recovery and cleanup controls (Use CSV,
 -- Refresh now, turning a monitor off, removing a monitored group, clearing the
@@ -45,10 +45,10 @@ local function monitor_choices_changed()
     return false
 end
 
--- Header status (small font, left-aligned) starts 16 after the "Enemy markgroups"
+-- Header status (small font, left-aligned) starts 16 after the "Enemy Markgroups"
 -- header (XML anchor) and uses the rest of the row to x 576; it is shortened to fit
 -- its width - 4 by measurement. Initialize sizes the header to its text.
-local GROUP_HEADER_TEXT, GROUP_HEADER_FALLBACK_W, GROUP_HEADER_MAX_W = "Enemy markgroups", 176, 276
+local GROUP_HEADER_TEXT, GROUP_HEADER_FALLBACK_W, GROUP_HEADER_MAX_W = "Enemy Markgroups", 176, 276
 local GROUP_ROW_W, GROUP_STATUS_GAP = 552, 16
 local GROUP_STATUS_FIT = { max_w = 356, fallback_chars = 40, cache = {} }
 
@@ -136,7 +136,8 @@ local function size_to_text(name, plain)
     WindowSetDimensions(P .. name, w and math.ceil(w) or #plain * 8, 26)
 end
 
-local function set_link(name, enabled)
+local function set_link(name, enabled, changes_only)
+    if changes_only and link_state[name] == enabled then return end
     link_state[name] = enabled == true
     local rgb = enabled and LINK or C.DIM
     LabelSetTextColor(P .. name, rgb[1], rgb[2], rgb[3])
@@ -226,9 +227,10 @@ function ACTIONS.StatsOnline()
     return online_ok == true, online_reason
 end
 
-function AutoBandWindowRealm.RefreshActionButtons()
-    set_link("StatsLink", ACTIONS.StatsButton() == true)
-    set_link("StatsBreakdownLink", ACTIONS.StatsBreakdownButton() == true)
+function AutoBandWindowRealm.RefreshActionButtons(changes_only)
+    local enabled = ACTIONS.StatsButton()
+    set_link("StatsLink", enabled, changes_only)
+    set_link("StatsBreakdownLink", enabled, changes_only)
 end
 
 local function stats_ready(action)
@@ -414,7 +416,7 @@ function AutoBandWindowRealm.OnWBLeaderTellAlertCheckBox()
     AutoBandWindowRealm.Refresh({})
 end
 
--- Enemy markgroups ------------------------------------------------------------------------------------
+-- Enemy Markgroups ------------------------------------------------------------------------------------
 function AutoBandWindowRealm.OnGroupChanged()
     if refreshing then
         return
@@ -545,7 +547,7 @@ local TOOLTIPS = {
     -- section headings
     StatsHeader = function() return "Online population from the realm-rank CSV." end,
     LeadersHeader = function() return "Tracks open warbands and their leaders." end,
-    GroupsHeader = function() return "Online checks for Enemy addon mark groups." end,
+    GroupsHeader = function() return "Online checks for Enemy Markgroups." end,
     DataHeader = function() return "Rank data CSV written by the poller." end,
     Monitor = function()
         local choice = selected_choice()

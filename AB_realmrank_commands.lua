@@ -575,7 +575,7 @@ local function cmd_online_monitor(args, groups)
     end
 
     if missing_query then
-        AB_util.print("[Error] Enemy markgroup not found: " .. tostring(missing_query))
+        AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(missing_query))
         print_online_enemy_group_list(groups)
         return
     end
@@ -631,12 +631,13 @@ function AutoBand.get_low_rank(wb_obj, opts)
     end
     local list = {}
     local unresolved = {}
+    local tank_rank, healer_rank, dps_rank = AutoBand.get_effective_saved_rank_requirements()
     wb_obj:foreach_player(
         function(_gid, player)
             if not player or not player.name then
                 return
             end
-            local needed = AutoBand.get_effective_saved_rank_requirement_for_role(player.role)
+            local needed = AutoBand.get_effective_saved_rank_requirement_for_role(player.role, tank_rank, healer_rank, dps_rank)
             local rank_state = AutoBand.get_rank_requirement_status_for_player(player, needed, { treat_unknown_rr_as_below = false })
             if rank_state.below_required then
                 table.insert(list, {
@@ -889,7 +890,7 @@ function AutoBand.cmd_kick_rank(_args)
     if (#players > 0) then
         AB_util.print("Kicking players below rank requirements")
         for _, player in ipairs(players) do
-            local needed = AutoBand.normalize_rank_requirement_value(player.required_rank, AutoBand.get_effective_saved_rank_requirement_for_role(player.role))
+            local needed = player.required_rank or AutoBand.get_effective_saved_rank_requirement_for_role(player.role)
             local metric = player.required_metric or AutoBand.get_rank_requirement_metric_label(needed)
             AutoBand.enqueue_kick(player.name,
                 "you don't meet the " .. metric .. " requirement (" .. tostring(needed) .. "+)")
@@ -1156,7 +1157,7 @@ local function cmd_online_handle_default(args, groups)
 
     local group = find_online_enemy_group_by_key(groups, normalized_default_arg)
     if not group then
-        AB_util.print("[Error] Enemy markgroup not found: " .. tostring(default_arg))
+        AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(default_arg))
         print_online_enemy_group_list(groups)
         return
     end
@@ -1184,7 +1185,7 @@ local function cmd_online_print_group_report(groups, query)
     local query_key = normalize_online_group_key(query)
     local group = find_online_enemy_group_by_key(groups, query_key)
     if not group then
-        AB_util.print("[Error] Enemy markgroup not found: " .. tostring(query))
+        AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(query))
         print_online_enemy_group_list(groups)
         return
     end

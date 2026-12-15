@@ -7,7 +7,7 @@ local shuffle_role_bin_by_career
 -- Organizer phases overview (planning on wb_dist, then planning moves/swaps):
 -- 1) Build role bins, shuffle, and run AB_template.match (Spread/Aggregate) with caps
 --    and reservation rules (Spread redirects limited to primary target groups).
--- 2) Post-layout soft-cap balancing across used groups:
+-- 2) Compact partial groups, then balance roles across occupied groups:
 --    - Tanks, Healers, and combined DPS balanced to ceil(total/used_groups).
 --    - Use moves if destination has space; otherwise swap with a non-target role.
 --    - Compaction step moves players out of trailing partial groups into earlier groups
@@ -16,9 +16,7 @@ local shuffle_role_bin_by_career
 -- 3) Post-diversity swap pass reduces same-career duplicates within each role
 --    and, as a secondary tiebreak, can spread healer-base careers across roles
 --    when doing so does not worsen role-local diversity.
--- 4) Re-assert soft caps with a second balancing pass (after swaps) to handle
---    changes introduced by the diversity pass (skipped in strict template mode).
---    Then, under real tank shortage, prefer tank+mdps pairing by swapping mdps
+-- 4) Under real tank shortage, prefer tank+mdps pairing by swapping mdps
 --    into tanked groups and rdps back out without changing broad role totals.
 -- 5) Final guild-grouping swap pass toward the most guild-heavy compatible group
 --    (skipped in strict template mode).
@@ -45,7 +43,15 @@ local function cycle_debug_str(path_table)
     return temp_path_str
 end
 
-function AB_org.auto_organize(template_to_apply)
+local function report_no_moves(detail)
+    if AutoBand.debugon or AutoBand.live_org_verbose then
+        AB_util.print(detail)
+    else
+        AB_util.print("No moves needed.")
+    end
+end
+
+function AB_org.auto_organize(template_to_apply, skip_buff_notice)
     local wb_obj = AutoBand.get_wb()
 
     if (wb_obj == nil or type(wb_obj.group) ~= "table") then
@@ -203,44 +209,17 @@ function AB_org.auto_organize(template_to_apply)
 
         if far_count > 0 then
             local start_gid = groups_for_close + 1
+            AB_org._distance_phase = 'far'
             if start_gid <= current_max_groups then
-                AB_org._distance_phase = 'far'
                 AB_template.left_over(wb_obj, wb_dist, roles_not_taken, bins_far, start_gid, current_max_groups)
-                -- If distant players overflow available far-only group capacity, pack the remainder into
-                -- the emptiest close group(s), preferring a single sink to minimize scattering.
-                local function bins_size(bins)
-                    local n = 0
-                    for i=1,#AB_const.LABEL_ROLE_CATEGORIES_REV do if bins[i] then n = n + #bins[i] end end
-                    return n
+            end
+            -- When all groups hold nearby players, the last still has the
+            -- remaining slots. Fill overflow from the highest group down.
+            for gid = groups_for_close, 1, -1 do
+                if AB_util.size_wb(bins_far) == 0 then break end
+                if #wb_dist[gid] < AB_const.GROUP_SIZE then
+                    AB_template.left_over(wb_obj, wb_dist, roles_not_taken, bins_far, gid, gid)
                 end
-                local remaining_far = bins_size(bins_far)
-                if remaining_far > 0 then
-                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-                        AB_util.print(string.format("[distance] overflow far players=%d; packing into close groups", remaining_far))
-                    end
-                    local function find_highest_close_with_space()
-                        -- Prefer the highest close group id (groups_for_close .. 1) that has space
-                        for gid = groups_for_close, 1, -1 do
-                            local g = wb_dist[gid] or {}
-                            if #g < AB_const.GROUP_SIZE then return gid end
-                        end
-                        return -1
-                    end
-                    local guard = 0
-                    while bins_size(bins_far) > 0 and guard < 8 do
-                        guard = guard + 1
-                        local sink = find_highest_close_with_space()
-                        if sink == -1 then break end
-                        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-                            local free = AB_const.GROUP_SIZE - #(wb_dist[sink] or {})
-                            AB_util.print(string.format("[distance] packing far overflow into G%d (free=%d)", sink, free))
-                        end
-                        -- Restrict placement to this sink only for this pass
-                        AB_template.left_over(wb_obj, wb_dist, roles_not_taken, bins_far, sink, sink)
-                    end
-                end
-            else
-                AB_util.print("[warn] No available groups for distant players.")
             end
         end
 
@@ -281,15 +260,16 @@ function AB_org.auto_organize(template_to_apply)
     end
 
     -- Post planning: role soft-cap balancing across used groups and orphan collapse
-    local function list_used_groups()
-        local used = {}
-        local count = 0
-        local max_groups = wb_obj.MAX_GROUPS or AB_const.MAX_WB_GROUPS
-        for gid = 1, max_groups do
-            local g = wb_dist[gid]
-            if g and #g > 0 then used[gid] = true; count = count + 1 end
+    local function count_groups(groups)
+        local count, players = 0, 0
+        for gid = 1, current_max_groups do
+            local group = groups[gid]
+            if group and #group > 0 then
+                count = count + 1
+                players = players + #group
+            end
         end
-        return used, count
+        return count, players
     end
 
     local function count_role_in_group(gid, role_name)
@@ -326,360 +306,160 @@ function AB_org.auto_organize(template_to_apply)
         return score
     end
 
-    -- Helpers for combined-role operations (e.g., DPS = MDPS+RDPS)
-    local function role_set_contains(role_set, role)
-        return role_set and role and role_set[role] == true
-    end
-    local function count_role_in_group_multi(gid, role_set)
-        local c = 0
-        local g = wb_dist[gid]
-        if g then
-            for i = 1, #g do
-                local p = g[i]
-                if p and role_set_contains(role_set, p.role) then c = c + 1 end
-            end
-        end
-        return c
-    end
-    local function pick_move_candidate(from_gid, to_gid, role_name)
-        local src = wb_dist[from_gid]; if not src then return nil end
-        local dst = wb_dist[to_gid] or {}
-        local best_idx, best_dst_dup, best_src_dup = nil, nil, nil
-        local best_is_sticky = true -- prefer non-sticky movers when possible
-        local function career_count_in_group(g_players, role, career)
-            local cnt = 0
-            if g_players then
-                for i = 1, #g_players do
-                    local p = g_players[i]
-                    if p and p.role == role and (p.career or p.careerLine) == career then cnt = cnt + 1 end
-                end
-            end
-            return cnt
-        end
-        for i = 1, #src do
-            local p = src[i]
-            if p and p.role == role_name then
-                local skip_leader = (leader_name and tostring(p.name) == leader_name and from_gid == 1)
-                if not skip_leader then
-                    local career_id = p.career or p.careerLine
-                    local dst_dup = career_count_in_group(dst, role_name, career_id)
-                    local src_dup = career_count_in_group(src, role_name, career_id)
-                    local is_sticky_here = (p.original_gid == from_gid)
-                    if best_idx == nil
-                        or (not is_sticky_here and best_is_sticky)
-                        or dst_dup < best_dst_dup
-                        or (dst_dup == best_dst_dup and src_dup > best_src_dup) then
-                        best_idx, best_dst_dup, best_src_dup = i, dst_dup, src_dup
-                        best_is_sticky = is_sticky_here
-                    end
-                end
-            end
-        end
-        return best_idx
+    local function cap_role(role)
+        if role == AB_const.MDPS or role == AB_const.RDPS then return "dps" end
+        return role
     end
 
-    local function move_one(from_gid, to_gid, role_name)
-        if not wb_dist[from_gid] or not wb_dist[to_gid] then return false end
-        if #wb_dist[to_gid] >= AB_const.GROUP_SIZE then return false end
-        local idx = pick_move_candidate(from_gid, to_gid, role_name)
-        if not idx then return false end
-        local p = table.remove(wb_dist[from_gid], idx)
-        table.insert(wb_dist[to_gid], p)
-        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-            AB_util.print(string.format("Cap balance: moved %s (%s) from G%d to G%d",
-                tostring(p.name or '?'), tostring(role_name), from_gid, to_gid))
+    local function same_career(group, player)
+        local count = 0
+        for _, other in ipairs(group) do
+            if other.role == player.role and other.career == player.career then count = count + 1 end
         end
-        return true
+        return count
     end
 
-    -- Multi-role variants (for combined DPS balancing)
-    local function pick_move_candidate_multi(from_gid, to_gid, role_set)
-        local src = wb_dist[from_gid]; if not src then return nil end
-        local dst = wb_dist[to_gid] or {}
-        local best_idx, best_dst_dup, best_src_dup = nil, nil, nil
-        local best_is_sticky = true
-        local function career_dup_in_group(g_players, role, career)
-            local cnt = 0
-            if g_players then
-                for i = 1, #g_players do
-                    local p = g_players[i]
-                    if p and p.role == role and (p.career or p.careerLine) == career then cnt = cnt + 1 end
-                end
-            end
-            return cnt
-        end
-        for i = 1, #src do
-            local p = src[i]
-            if p and role_set_contains(role_set, p.role) then
-                local skip_leader = (leader_name and tostring(p.name) == leader_name and from_gid == 1)
-                if not skip_leader then
-                    local career_id = p.career or p.careerLine
-                    local dst_dup = career_dup_in_group(dst, p.role, career_id)
-                    local src_dup = career_dup_in_group(src, p.role, career_id)
-                    local is_sticky_here = (p.original_gid == from_gid)
-                    if best_idx == nil
-                        or (not is_sticky_here and best_is_sticky)
-                        or dst_dup < best_dst_dup
-                        or (dst_dup == best_dst_dup and src_dup > best_src_dup) then
-                        best_idx, best_dst_dup, best_src_dup = i, dst_dup, src_dup
-                        best_is_sticky = is_sticky_here
-                    end
+    -- Choose a mover for a role or a return partner whose role has room.
+    -- Prefer someone already moving and avoid adding career duplicates.
+    local function pick_move_candidate(from, to, role, counts, caps)
+        local best, best_stays, best_dest, best_src
+        for i, player in ipairs(wb_dist[from]) do
+            local bucket = cap_role(player.role)
+            local eligible = player.role == role or bucket == role
+            if caps then eligible = bucket ~= role and counts[bucket] < caps[bucket] end
+            if eligible and not (from == 1 and leader_name and tostring(player.name) == leader_name) then
+                local stays = player.original_gid == from
+                local dest = same_career(wb_dist[to], player)
+                local src = same_career(wb_dist[from], player)
+                if not best or (best_stays and not stays) or
+                   (stays == best_stays and (dest < best_dest or (dest == best_dest and src > best_src))) then
+                    best, best_stays, best_dest, best_src = i, stays, dest, src
                 end
             end
         end
-        return best_idx
+        return best
     end
 
-    local function move_one_multi(from_gid, to_gid, role_set, label)
-        if not wb_dist[from_gid] or not wb_dist[to_gid] then return false end
-        if #wb_dist[to_gid] >= AB_const.GROUP_SIZE then return false end
-        local idx = pick_move_candidate_multi(from_gid, to_gid, role_set)
-        if not idx then return false end
-        local p = table.remove(wb_dist[from_gid], idx)
-        table.insert(wb_dist[to_gid], p)
-        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-            AB_util.print(string.format("Cap balance: moved %s (%s) from G%d to G%d",
-                tostring(p.name or '?'), tostring(label or p.role), from_gid, to_gid))
+    -- Each move removes an excess without creating another one. A full
+    -- destination must send back a role the source can actually accept.
+    local function balance_groups(used, size)
+        if size < 2 then return end
+        local roles = { AB_const.TANK, AB_const.HEALER, "dps" }
+        local caps, counts = {}, {}
+        for _, role in ipairs(roles) do caps[role] = 0 end
+        for gid = 1, current_max_groups do
+            if used[gid] then
+                local row = {}
+                for _, role in ipairs(roles) do row[role] = 0 end
+                for _, player in ipairs(wb_dist[gid]) do
+                    local role = cap_role(player.role)
+                    row[role] = row[role] + 1
+                    caps[role] = caps[role] + 1
+                end
+                counts[gid] = row
+            end
         end
-        return true
-    end
+        for _, role in ipairs(roles) do caps[role] = math.ceil(caps[role] / size) end
 
-    local function swap_one_multi(from_gid, to_gid, role_set, label)
-        local src = wb_dist[from_gid]; local dst = wb_dist[to_gid]
-        if not src or not dst or #dst == 0 then return false end
-        local idx_src = pick_move_candidate_multi(from_gid, to_gid, role_set)
-        if not idx_src then return false end
-        -- pick first non-role_set from dst
-        local idx_dst = nil
-        local best_dup, best_size
-        for j = 1, #dst do
-            local q = dst[j]
-            if q and (not role_set_contains(role_set, q.role)) then
-                local skip_leader = (leader_name and tostring(q.name) == leader_name and to_gid == 1)
-                if not skip_leader then
-                    local dup = 0
-                    for i = 1, #src do
-                        local s = src[i]
-                        if s and s.role == q.role and (s.career or s.careerLine) == (q.career or q.careerLine) then dup = dup + 1 end
+        local function transfer(from, role)
+            local src = wb_dist[from]
+            -- Prefer earlier groups so a legal swap can keep them full.
+            local target, partner
+            for to = 1, current_max_groups do
+                if used[to] and counts[to][role] < caps[role] then
+                    if #wb_dist[to] < AB_const.GROUP_SIZE then
+                        target, partner = to, nil
+                        break
                     end
-                    local q_is_sticky = (q.original_gid == to_gid)
-                    if not q_is_sticky then
-                        if not idx_dst or dup < best_dup or (dup == best_dup and (#src < (best_size or 99))) then
-                            idx_dst, best_dup, best_size = j, dup, #src
-                        end
+                    partner = pick_move_candidate(to, from, role, counts[from], caps)
+                    if partner then
+                        target = to
+                        break
                     end
                 end
             end
-        end
-        if not idx_dst then return false end
-        local p_out = src[idx_src]
-        local q_in = dst[idx_dst]
-        src[idx_src], dst[idx_dst] = q_in, p_out
-        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-            AB_util.print(string.format("Cap balance swap: %s (%s) G%d -> G%d, %s (%s) G%d -> G%d",
-                tostring(p_out.name or '?'), tostring(label or p_out.role), from_gid, to_gid,
-                tostring(q_in.name or '?'), tostring(q_in.role or '?'), to_gid, from_gid))
-        end
-        return true
-    end
-
-    local function swap_one(from_gid, to_gid, role_name)
-        -- move one 'role_name' from 'from_gid' to 'to_gid', and bring back a non-role_name from 'to_gid' to 'from_gid'
-        local src = wb_dist[from_gid]; local dst = wb_dist[to_gid]
-        if not src or not dst or #dst == 0 then return false end
-        local idx_src = pick_move_candidate(from_gid, to_gid, role_name)
-        if not idx_src then return false end
-        -- pick first non-role in dst that keeps diversity decent
-        local idx_dst = nil
-        local best_dup, best_size
-        for j = 1, #dst do
-            local q = dst[j]
-            if q and q.role ~= role_name then
-                local skip_leader = (leader_name and tostring(q.name) == leader_name and to_gid == 1)
-                if not skip_leader then
-                    local dup = 0
-                    for i = 1, #src do
-                        local s = src[i]
-                        if s and s.role == q.role and (s.career or s.careerLine) == (q.career or q.careerLine) then dup = dup + 1 end
-                    end
-                    local q_is_sticky = (q.original_gid == to_gid)
-                    if (not q_is_sticky) and (not idx_dst or dup < best_dup or (dup == best_dup and (#src < (best_size or 99)))) then
-                        idx_dst, best_dup, best_size = j, dup, #src
-                    end
-                end
+            if not target then return false end
+            local i = pick_move_candidate(from, target, role)
+            if not i then return false end
+            local dst = wb_dist[target]
+            if AutoBand.debugon or AutoBand.live_org_verbose then
+                AB_util.print(string.format("Cap balance: %s (%s) G%d -> G%d%s", tostring(src[i].name),
+                    role, from, target, partner and (" swap with " .. tostring(dst[partner].name)) or ""))
             end
-        end
-        if not idx_dst then return false end
-        local p_out = src[idx_src]
-        local q_in = dst[idx_dst]
-        src[idx_src], dst[idx_dst] = q_in, p_out
-        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-            AB_util.print(string.format("Cap balance swap: %s (%s) G%d -> G%d, %s (%s) G%d -> G%d",
-                tostring(p_out.name or '?'), tostring(role_name), from_gid, to_gid,
-                tostring(q_in.name or '?'), tostring(q_in.role or '?'), to_gid, from_gid))
-        end
-        return true
-    end
-
-    if run_post_balance_passes then
-    -- Balance tanks (and optionally healers) across used groups to avoid 3+ stacking when avoidable
-    do
-        local used_map_all, used_count_all = list_used_groups()
-        if used_count_all and used_count_all > 0 then
-            local max_groups = wb_obj.MAX_GROUPS or AB_const.MAX_WB_GROUPS
-            -- Split used groups into close/far-only sets when distance mode is active
-            local used_map_close, used_map_far = {}, {}
-            local used_count_close, used_count_far = 0, 0
-            if AB_org.is_distance_sort_active then
-                for gid = 1, max_groups do
-                    if used_map_all[gid] then
-                        if reserved_far_groups[gid] then used_map_far[gid] = true; used_count_far = used_count_far + 1
-                        else used_map_close[gid] = true; used_count_close = used_count_close + 1 end
-                    end
-                end
+            if partner then
+                local other = cap_role(dst[partner].role)
+                counts[target][other] = counts[target][other] - 1
+                counts[from][other] = counts[from][other] + 1
+                src[i], dst[partner] = dst[partner], src[i]
             else
-                used_map_close = used_map_all; used_count_close = used_count_all
+                table.insert(dst, table.remove(src, i))
             end
-
-            local function rebalance_role_in(role_name, used_map, used_count)
-                if not used_map or not used_count or used_count <= 0 then return end
-                -- Total only across the provided used_map
-                local total = 0
-                for gid = 1, max_groups do if used_map[gid] then total = total + count_role_in_group(gid, role_name) end end
-                if total <= 0 then return end
-                local cap = math.floor(total / used_count)
-                if (total % used_count) ~= 0 then cap = cap + 1 end -- ceil(avg)
-                local changed = true
-                local guard = 0
-                while changed and guard < 64 do
-                    guard = guard + 1
-                    changed = false
-                    local over = {}
-                    local under = {}
-                    for gid = 1, max_groups do
-                        if used_map[gid] then
-                            local cnt = count_role_in_group(gid, role_name)
-                            if cnt > cap then table.insert(over, gid)
-                            elseif cnt < cap then table.insert(under, gid) end
-                        end
-                    end
-                    for _, og in ipairs(over) do
-                        local progressed = false
-                        for _, ug in ipairs(under) do
-                            -- prefer move when dest has space
-                            if wb_dist[ug] and #wb_dist[ug] < AB_const.GROUP_SIZE then
-                                if move_one(og, ug, role_name) then changed = true; progressed = true; break end
-                            else
-                                -- attempt swap if dest full but under cap
-                                if swap_one(og, ug, role_name) then changed = true; progressed = true; break end
-                            end
-                        end
-                        if progressed then break end
-                    end
-                end
-            end
-            -- Tanks and Healers
-            rebalance_role_in(AB_const.TANK,   used_map_close, used_count_close)
-            rebalance_role_in(AB_const.HEALER, used_map_close, used_count_close)
-            -- Also rebalance within far-only groups if there are multiple far groups
-            rebalance_role_in(AB_const.TANK,   used_map_far, used_count_far)
-            rebalance_role_in(AB_const.HEALER, used_map_far, used_count_far)
-            -- Combined DPS (mdps+rdps) within each subset independently
-            local function rebalance_dps_in(used_map, used_count)
-                if not used_map or not used_count or used_count <= 0 then return end
-                local dps_set = {}; dps_set[AB_const.MDPS]=true; dps_set[AB_const.RDPS]=true
-                -- Total only across used_map
-                local total = 0
-                for gid = 1, max_groups do if used_map[gid] then total = total + count_role_in_group_multi(gid, dps_set) end end
-                if total <= 0 then return end
-                local cap = math.floor(total / used_count)
-                if (total % used_count) ~= 0 then cap = cap + 1 end
-                local changed = true
-                local guard = 0
-                while changed and guard < 64 do
-                    changed = false; guard = guard + 1
-                    local over, under = {}, {}
-                    for gid = 1, max_groups do if used_map[gid] then
-                        local cnt = count_role_in_group_multi(gid, dps_set)
-                        if cnt > cap then table.insert(over, gid) elseif cnt < cap then table.insert(under, gid) end
-                    end end
-                    for _, og in ipairs(over) do
-                        local progressed = false
-                        for _, ug in ipairs(under) do
-                            if wb_dist[ug] and #wb_dist[ug] < AB_const.GROUP_SIZE then
-                                if move_one_multi(og, ug, dps_set, 'dps') then changed = true; progressed = true; break end
-                            else
-                                if swap_one_multi(og, ug, dps_set, 'dps') then changed = true; progressed = true; break end
-                            end
-                        end
-                        if progressed then break end
-                    end
-                end
-            end
-            rebalance_dps_in(used_map_close, used_count_close)
-            rebalance_dps_in(used_map_far,   used_count_far)
+            counts[from][role] = counts[from][role] - 1
+            counts[target][role] = counts[target][role] + 1
+            return true
         end
+        -- A later role can open a slot for an earlier one. Every successful
+        -- transfer strictly reduces the number of excess players.
+        local changed
+        repeat
+            changed = false
+            for _, role in ipairs(roles) do
+                for gid = 1, current_max_groups do
+                    if used[gid] and counts[gid][role] > caps[role] and transfer(gid, role) then
+                        changed = true
+                    end
+                end
+            end
+        until not changed
     end
 
-    -- Collapse trailing tiny groups into earlier groups when space exists (avoid orphans like single RDPS in G4)
-    do
-        local max_groups = wb_obj.MAX_GROUPS or AB_const.MAX_WB_GROUPS
-        -- Compute total free slots in earlier groups helper
-        local function free_slots_upto(limit_gid)
-            local free = 0
-            for g = 1, limit_gid do
-                if wb_dist[g] then free = free + math.max(0, AB_const.GROUP_SIZE - #wb_dist[g]) end
-            end
-            return free
-        end
-        for gid = max_groups, 2, -1 do
-            local g = wb_dist[gid]
-            if g and #g > 0 then
-                -- Skip compaction for far-only groups in distance mode
-                local skip_compact = (AB_org.is_distance_sort_active and reserved_far_groups[gid] == true)
-                local needed = #g
-                local free = free_slots_upto(gid - 1)
-                if (not skip_compact) and free >= needed then
-                    -- Move everyone into earlier groups, best-fit by minimal duplicates
-                    local i = 1
-                    while wb_dist[gid] and #wb_dist[gid] > 0 and i <= 64 do
-                        i = i + 1
-                        local p = wb_dist[gid][1]
-                        if not p then break end
-                        -- find best earlier group with space for this role
-                        local best_dest, best_dup, best_size = -1, nil, nil
-                        for g2 = 1, gid - 1 do
-                            local dst = wb_dist[g2]
-                            if dst and #dst < AB_const.GROUP_SIZE then
-                                local dup = 0
-                                for j = 1, #dst do
-                                    local q = dst[j]
-                                    if q and q.role == p.role and (q.career or q.careerLine) == (p.career or p.careerLine) then dup = dup + 1 end
-                                end
-                                if best_dest == -1 or dup < best_dup or (dup == best_dup and #dst < best_size) then
-                                    best_dest, best_dup, best_size = g2, dup, #dst
-                                end
-                            end
-                        end
-                        if best_dest ~= -1 then
-                            table.remove(wb_dist[gid], 1)
-                            table.insert(wb_dist[best_dest], p)
-                            if (AutoBand.debugon or AutoBand.live_org_verbose) then
-                                AB_util.print(string.format("Compact: moved %s from G%d to G%d to avoid orphan",
-                                    tostring(p.name or '?'), gid, best_dest))
-                            end
-                        else
-                            break
-                        end
-                    end
+    local function balance_layout()
+        local near, far = {}, {}
+        local near_count, far_count = 0, 0
+        for gid = 1, current_max_groups do
+            if #wb_dist[gid] > 0 then
+                if reserved_far_groups[gid] then
+                    far[gid], far_count = true, far_count + 1
                 else
-                    if skip_compact and (AutoBand.debugon or AutoBand.live_org_verbose) then
-                        AB_util.print(string.format("[distance] skip compaction for reserved far group G%d", gid))
+                    near[gid], near_count = true, near_count + 1
+                end
+            end
+        end
+        balance_groups(near, near_count)
+        balance_groups(far, far_count)
+        return near, near_count, far, far_count
+    end
+
+    local near, near_count, far, far_count
+    if run_post_balance_passes then
+        -- Only collapse a group if every member fits. Keep reserved distant groups separate.
+        for gid = current_max_groups, 2, -1 do
+            local group = wb_dist[gid]
+            if #group > 0 and not reserved_far_groups[gid] then
+                local free = 0
+                for earlier = 1, gid - 1 do
+                    free = free + AB_const.GROUP_SIZE - #wb_dist[earlier]
+                end
+                if free >= #group then
+                    while #group > 0 do
+                        local player = group[1]
+                        local best, fewest
+                        for earlier = 1, gid - 1 do
+                            local dst = wb_dist[earlier]
+                            if #dst < AB_const.GROUP_SIZE then
+                                local duplicates = same_career(dst, player)
+                                if not best or duplicates < fewest or (duplicates == fewest and #dst < #best) then
+                                    best, fewest = dst, duplicates
+                                end
+                            end
+                        end
+                        if not best then break end
+                        table.insert(best, table.remove(group, 1))
                     end
                 end
             end
         end
-    end
+        near, near_count, far, far_count = balance_layout()
     end
 
     -- Post-pass: reduce same-career duplicates within a role by swapping across groups.
@@ -729,6 +509,40 @@ function AB_org.auto_organize(template_to_apply)
         return dups
     end
 
+    -- Place the leader before picking career swaps so a later swap cannot undo it.
+    local automatic = run_post_balance_passes and not AB_org.is_distance_sort_active
+    if automatic and leader_name then
+        for gid = 2, current_max_groups do
+            for i, player in ipairs(wb_dist[gid]) do
+                if tostring(player.name) == leader_name then
+                    local j = pick_move_candidate(1, gid, player.role)
+                    if not j and cap_role(player.role) == "dps" then
+                        j = pick_move_candidate(1, gid, "dps")
+                    end
+                    if j then
+                        wb_dist[gid][i], wb_dist[1][j] = wb_dist[1][j], player
+                    elseif #wb_dist[1] < AB_const.GROUP_SIZE and #wb_dist[gid] > 1 then
+                        -- Group 1 lacks this role, so taking an open slot cannot exceed its cap.
+                        table.insert(wb_dist[1], table.remove(wb_dist[gid], i))
+                    end
+                    break
+                end
+            end
+        end
+    end
+
+    local function career_swap_index(gid, indices)
+        local fallback
+        for _, index in ipairs(indices) do
+            local player = wb_dist[gid][index]
+            if not (automatic and gid == 1 and leader_name and tostring(player.name) == leader_name) then
+                if player.original_gid ~= gid then return index end
+                fallback = fallback or index
+            end
+        end
+        return fallback
+    end
+
     local function try_reduce_duplicates_once()
         local max_groups = wb_obj.MAX_GROUPS or AB_const.MAX_WB_GROUPS
         -- Scan each group and role for duplicates
@@ -742,13 +556,7 @@ function AB_org.auto_organize(template_to_apply)
                         -- For each career with count>1, try to swap one out
                         for career_src, idx_list in pairs(by_career_src) do
                             if #idx_list > 1 then
-                                -- Prefer to swap out a non-sticky player if available
-                                local idx_to_swap_out = nil
-                                for _, cand_idx in ipairs(idx_list) do
-                                    local cand = g_players[cand_idx]
-                                    if cand and cand.original_gid ~= gid then idx_to_swap_out = cand_idx; break end
-                                end
-                                if not idx_to_swap_out then idx_to_swap_out = idx_list[1] end
+                                local idx_to_swap_out = career_swap_index(gid, idx_list)
                                 local p_out = g_players[idx_to_swap_out]
                                 -- Search partner group
                                 local best_swap = nil
@@ -770,15 +578,8 @@ function AB_org.auto_organize(template_to_apply)
                                             -- Only consider if partner has no player of p_out's career (to avoid creating dup there)
                                             if (by_career_dst[career_src] == nil) then
                                                 for career_dst, idx_list2 in pairs(by_career_dst) do
-                                                if career_dst ~= career_src and #idx_list2 > 0 then
-                                                    -- Prefer a non-sticky partner from gid2 as well
-                                                    local idx_in_g2 = nil
-                                                    for _, cand2 in ipairs(idx_list2) do
-                                                        local cand_idx2 = cand2
-                                                        local cand_p2 = g2_players[cand_idx2]
-                                                        if cand_p2 and cand_p2.original_gid ~= gid2 then idx_in_g2 = cand_idx2; break end
-                                                    end
-                                                    if not idx_in_g2 then idx_in_g2 = idx_list2[1] end
+                                                local idx_in_g2 = career_swap_index(gid2, idx_list2)
+                                                if career_dst ~= career_src and idx_in_g2 then
                                                     local p_in = g2_players[idx_in_g2]
                                                     -- Compute duplicate delta if swapping p_out (gid) with p_in (gid2)
                                                     -- Pre scores (consider only these two groups for this role)
@@ -859,170 +660,89 @@ function AB_org.auto_organize(template_to_apply)
         end
     end
 
+    -- The remaining swaps keep each group's tank, healer and DPS totals.
+    local live_groups, live_players = count_groups(wb_obj.group)
+    local planned_groups, planned_players = count_groups(wb_dist)
+    local consolidating = automatic and planned_players == live_players and planned_groups < live_groups
+
     if run_post_balance_passes then
-    -- Second-phase balancing to reassert caps after duplicate swaps (aggregate could re-skew careers)
-    do
-        local used_map_all2, used_count_all2 = list_used_groups()
-        if used_count_all2 and used_count_all2 > 0 then
-            local max_groups2 = wb_obj.MAX_GROUPS or AB_const.MAX_WB_GROUPS
-            local used_map_close2, used_map_far2 = {}, {}
-            local used_count_close2, used_count_far2 = 0, 0
-            if AB_org.is_distance_sort_active then
-                for gid = 1, max_groups2 do
-                    if used_map_all2[gid] then
-                        if reserved_far_groups[gid] then used_map_far2[gid] = true; used_count_far2 = used_count_far2 + 1
-                        else used_map_close2[gid] = true; used_count_close2 = used_count_close2 + 1 end
-                    end
-                end
-            else
-                used_map_close2 = used_map_all2; used_count_close2 = used_count_all2
-            end
+        local function bias_tank_groups_toward_mdps_in(used_map2, used_count2)
+            if not used_map2 or not used_count2 or used_count2 <= 1 then return end
 
-            local function rebalance_role_again_in(role_name, used_map2, used_count2)
-                if not used_map2 or not used_count2 or used_count2 <= 0 then return end
-                -- Total only across the provided used_map2
-                local total = 0
-                for gid = 1, max_groups2 do if used_map2[gid] then total = total + count_role_in_group(gid, role_name) end end
-                if total <= 0 then return end
-                local cap = math.floor(total / used_count2)
-                if (total % used_count2) ~= 0 then cap = cap + 1 end
-                local changed = true
-                local guard = 0
-                while changed and guard < 64 do
-                    changed = false; guard = guard + 1
-                    local over, under = {}, {}
-                    for gid = 1, max_groups2 do if used_map2[gid] then
-                        local cnt = count_role_in_group(gid, role_name)
-                        if cnt > cap then table.insert(over, gid) elseif cnt < cap then table.insert(under, gid) end
-                    end end
-                    for _, og in ipairs(over) do
-                        local progressed = false
-                        for _, ug in ipairs(under) do
-                            if wb_dist[ug] and #wb_dist[ug] < AB_const.GROUP_SIZE then
-                                if move_one(og, ug, role_name) then changed = true; progressed = true; break end
-                            else
-                                if swap_one(og, ug, role_name) then changed = true; progressed = true; break end
-                            end
-                        end
-                        if progressed then break end
-                    end
+            local total_tanks, total_mdps, total_rdps = 0, 0, 0
+            for gid = 1, current_max_groups do
+                if used_map2[gid] then
+                    total_tanks = total_tanks + count_role_in_group(gid, AB_const.TANK)
+                    total_mdps = total_mdps + count_role_in_group(gid, AB_const.MDPS)
+                    total_rdps = total_rdps + count_role_in_group(gid, AB_const.RDPS)
                 end
             end
-            rebalance_role_again_in(AB_const.TANK,   used_map_close2, used_count_close2)
-            rebalance_role_again_in(AB_const.HEALER, used_map_close2, used_count_close2)
-            rebalance_role_again_in(AB_const.TANK,   used_map_far2,   used_count_far2)
-            rebalance_role_again_in(AB_const.HEALER, used_map_far2,   used_count_far2)
-            -- DPS combined within each subset
-            local function rebalance_dps_again_in(used_map2, used_count2)
-                if not used_map2 or not used_count2 or used_count2 <= 0 then return end
-                local dps_set = {}; dps_set[AB_const.MDPS]=true; dps_set[AB_const.RDPS]=true
-                local total = 0
-                for gid = 1, max_groups2 do if used_map2[gid] then total = total + count_role_in_group_multi(gid, dps_set) end end
-                if total <= 0 then return end
-                local cap = math.floor(total / used_count2)
-                if (total % used_count2) ~= 0 then cap = cap + 1 end
-                local changed = true; local guard = 0
-                while changed and guard < 64 do
-                    changed = false; guard = guard + 1
-                    local over, under = {}, {}
-                    for gid = 1, max_groups2 do if used_map2[gid] then
-                        local cnt = count_role_in_group_multi(gid, dps_set)
-                        if cnt > cap then table.insert(over, gid) elseif cnt < cap then table.insert(under, gid) end
-                    end end
-                    for _, og in ipairs(over) do
-                        local progressed = false
-                        for _, ug in ipairs(under) do
-                            if wb_dist[ug] and #wb_dist[ug] < AB_const.GROUP_SIZE then
-                                if move_one_multi(og, ug, dps_set, 'dps') then changed = true; progressed = true; break end
-                            else
-                                if swap_one_multi(og, ug, dps_set, 'dps') then changed = true; progressed = true; break end
-                            end
-                        end
-                        if progressed then break end
-                    end
-                end
+
+            -- Only bias when at least one used group must go without a tank.
+            if total_tanks <= 0 or total_tanks >= used_count2 or total_mdps <= 0 or total_rdps <= 0 then
+                return
             end
-            rebalance_dps_again_in(used_map_close2, used_count_close2)
-            rebalance_dps_again_in(used_map_far2,   used_count_far2)
 
-            local function bias_tank_groups_toward_mdps_in(used_map2, used_count2)
-                if not used_map2 or not used_count2 or used_count2 <= 1 then return end
+            local changed = true
+            local guard = 0
+            while changed and guard < 24 do
+                changed = false
+                guard = guard + 1
 
-                local total_tanks, total_mdps, total_rdps = 0, 0, 0
-                for gid = 1, max_groups2 do
-                    if used_map2[gid] then
-                        total_tanks = total_tanks + count_role_in_group(gid, AB_const.TANK)
-                        total_mdps = total_mdps + count_role_in_group(gid, AB_const.MDPS)
-                        total_rdps = total_rdps + count_role_in_group(gid, AB_const.RDPS)
-                    end
-                end
+                local best_swap = nil
+                local best_dup_delta = nil
+                local best_dest_tanks = -1
 
-                -- Only bias when at least one used group must go without a tank.
-                if total_tanks <= 0 or total_tanks >= used_count2 or total_mdps <= 0 or total_rdps <= 0 then
-                    return
-                end
+                for dest_gid = 1, current_max_groups do
+                    if used_map2[dest_gid] then
+                        local dest_tanks = count_role_in_group(dest_gid, AB_const.TANK)
+                        local dest_mdps = count_role_in_group(dest_gid, AB_const.MDPS)
+                        local dest_rdps = count_role_in_group(dest_gid, AB_const.RDPS)
 
-                local changed = true
-                local guard = 0
-                while changed and guard < 24 do
-                    changed = false
-                    guard = guard + 1
+                        if dest_tanks > 0 and dest_mdps == 0 and dest_rdps > 0 then
+                            for source_gid = 1, current_max_groups do
+                                if source_gid ~= dest_gid and used_map2[source_gid] then
+                                    local source_tanks = count_role_in_group(source_gid, AB_const.TANK)
+                                    local source_mdps = count_role_in_group(source_gid, AB_const.MDPS)
+                                    if source_tanks == 0 and source_mdps > 0 then
+                                        local idx_mdps = pick_move_candidate(source_gid, dest_gid, AB_const.MDPS)
+                                        local idx_rdps = pick_move_candidate(dest_gid, source_gid, AB_const.RDPS)
+                                        if idx_mdps and idx_rdps then
+                                            local src = wb_dist[source_gid]
+                                            local dst = wb_dist[dest_gid]
+                                            local p_mdps = src[idx_mdps]
+                                            local p_rdps = dst[idx_rdps]
 
-                    local best_swap = nil
-                    local best_dup_delta = nil
-                    local best_dest_tanks = -1
+                                            local pre_dup = get_role_dup_score_for_group(src, AB_const.MDPS)
+                                                + get_role_dup_score_for_group(dst, AB_const.MDPS)
+                                                + get_role_dup_score_for_group(src, AB_const.RDPS)
+                                                + get_role_dup_score_for_group(dst, AB_const.RDPS)
 
-                    for dest_gid = 1, max_groups2 do
-                        if used_map2[dest_gid] then
-                            local dest_tanks = count_role_in_group(dest_gid, AB_const.TANK)
-                            local dest_mdps = count_role_in_group(dest_gid, AB_const.MDPS)
-                            local dest_rdps = count_role_in_group(dest_gid, AB_const.RDPS)
+                                            src[idx_mdps], dst[idx_rdps] = p_rdps, p_mdps
 
-                            if dest_tanks > 0 and dest_mdps == 0 and dest_rdps > 0 then
-                                for source_gid = 1, max_groups2 do
-                                    if source_gid ~= dest_gid and used_map2[source_gid] then
-                                        local source_tanks = count_role_in_group(source_gid, AB_const.TANK)
-                                        local source_mdps = count_role_in_group(source_gid, AB_const.MDPS)
-                                        if source_tanks == 0 and source_mdps > 0 then
-                                            local idx_mdps = pick_move_candidate(source_gid, dest_gid, AB_const.MDPS)
-                                            local idx_rdps = pick_move_candidate(dest_gid, source_gid, AB_const.RDPS)
-                                            if idx_mdps and idx_rdps then
-                                                local src = wb_dist[source_gid]
-                                                local dst = wb_dist[dest_gid]
-                                                local p_mdps = src[idx_mdps]
-                                                local p_rdps = dst[idx_rdps]
+                                            local post_dup = get_role_dup_score_for_group(src, AB_const.MDPS)
+                                                + get_role_dup_score_for_group(dst, AB_const.MDPS)
+                                                + get_role_dup_score_for_group(src, AB_const.RDPS)
+                                                + get_role_dup_score_for_group(dst, AB_const.RDPS)
 
-                                                local pre_dup = get_role_dup_score_for_group(src, AB_const.MDPS)
-                                                    + get_role_dup_score_for_group(dst, AB_const.MDPS)
-                                                    + get_role_dup_score_for_group(src, AB_const.RDPS)
-                                                    + get_role_dup_score_for_group(dst, AB_const.RDPS)
+                                            src[idx_mdps], dst[idx_rdps] = p_mdps, p_rdps
 
-                                                src[idx_mdps], dst[idx_rdps] = p_rdps, p_mdps
-
-                                                local post_dup = get_role_dup_score_for_group(src, AB_const.MDPS)
-                                                    + get_role_dup_score_for_group(dst, AB_const.MDPS)
-                                                    + get_role_dup_score_for_group(src, AB_const.RDPS)
-                                                    + get_role_dup_score_for_group(dst, AB_const.RDPS)
-
-                                                src[idx_mdps], dst[idx_rdps] = p_mdps, p_rdps
-
-                                                local dup_delta = pre_dup - post_dup
-                                                if not best_swap
-                                                    or dup_delta > best_dup_delta
-                                                    or (dup_delta == best_dup_delta and dest_tanks > best_dest_tanks)
-                                                    or (dup_delta == best_dup_delta and dest_tanks == best_dest_tanks and dest_gid < best_swap.dest_gid)
-                                                    or (dup_delta == best_dup_delta and dest_tanks == best_dest_tanks and dest_gid == best_swap.dest_gid and source_gid < best_swap.source_gid) then
-                                                    best_swap = {
-                                                        source_gid = source_gid,
-                                                        dest_gid = dest_gid,
-                                                        idx_mdps = idx_mdps,
-                                                        idx_rdps = idx_rdps,
-                                                        p_mdps = p_mdps,
-                                                        p_rdps = p_rdps
-                                                    }
-                                                    best_dup_delta = dup_delta
-                                                    best_dest_tanks = dest_tanks
-                                                end
+                                            local dup_delta = pre_dup - post_dup
+                                            if not best_swap
+                                                or dup_delta > best_dup_delta
+                                                or (dup_delta == best_dup_delta and dest_tanks > best_dest_tanks)
+                                                or (dup_delta == best_dup_delta and dest_tanks == best_dest_tanks and dest_gid < best_swap.dest_gid)
+                                                or (dup_delta == best_dup_delta and dest_tanks == best_dest_tanks and dest_gid == best_swap.dest_gid and source_gid < best_swap.source_gid) then
+                                                best_swap = {
+                                                    source_gid = source_gid,
+                                                    dest_gid = dest_gid,
+                                                    idx_mdps = idx_mdps,
+                                                    idx_rdps = idx_rdps,
+                                                    p_mdps = p_mdps,
+                                                    p_rdps = p_rdps
+                                                }
+                                                best_dup_delta = dup_delta
+                                                best_dest_tanks = dest_tanks
                                             end
                                         end
                                     end
@@ -1030,30 +750,29 @@ function AB_org.auto_organize(template_to_apply)
                             end
                         end
                     end
+                end
 
-                    if best_swap then
-                        local src = wb_dist[best_swap.source_gid]
-                        local dst = wb_dist[best_swap.dest_gid]
-                        src[best_swap.idx_mdps], dst[best_swap.idx_rdps] = best_swap.p_rdps, best_swap.p_mdps
-                        changed = true
-                        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-                            AB_util.print(string.format(
-                                "Tank shortage bias: swapped %s (mdps) G%d -> G%d with %s (rdps) G%d -> G%d",
-                                tostring(best_swap.p_mdps and best_swap.p_mdps.name or '?'),
-                                best_swap.source_gid,
-                                best_swap.dest_gid,
-                                tostring(best_swap.p_rdps and best_swap.p_rdps.name or '?'),
-                                best_swap.dest_gid,
-                                best_swap.source_gid))
-                        end
+                if best_swap then
+                    local src = wb_dist[best_swap.source_gid]
+                    local dst = wb_dist[best_swap.dest_gid]
+                    src[best_swap.idx_mdps], dst[best_swap.idx_rdps] = best_swap.p_rdps, best_swap.p_mdps
+                    changed = true
+                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
+                        AB_util.print(string.format(
+                            "Tank shortage bias: swapped %s (mdps) G%d -> G%d with %s (rdps) G%d -> G%d",
+                            tostring(best_swap.p_mdps and best_swap.p_mdps.name or '?'),
+                            best_swap.source_gid,
+                            best_swap.dest_gid,
+                            tostring(best_swap.p_rdps and best_swap.p_rdps.name or '?'),
+                            best_swap.dest_gid,
+                            best_swap.source_gid))
                     end
                 end
             end
-
-            bias_tank_groups_toward_mdps_in(used_map_close2, used_count_close2)
-            bias_tank_groups_toward_mdps_in(used_map_far2,   used_count_far2)
         end
-    end
+
+        bias_tank_groups_toward_mdps_in(near, near_count)
+        bias_tank_groups_toward_mdps_in(far, far_count)
 
     -- Final guild-grouping pass: prefer legal same-role swaps toward the most guild-heavy
     -- compatible group without crossing distance buckets.
@@ -1242,184 +961,88 @@ function AB_org.auto_organize(template_to_apply)
         roles_not_taken = rebuilt
     end
 
-    -- Idempotency guard based on per-group role counts: if wb_dist role counts match
-    -- the current live warband's role counts for every group, skip planning unless
-    -- the plan relocates the leader, improves tank+mdps pairing under shortage, or
-    -- strictly improves healer-base cross-role spread.
-	    do
-	        local function find_leader_gid_in(groups)
-	            if not leader_name then
-	                return nil
-	            end
+    -- Distance sorting can require moves even when the groups look balanced.
+    if not AB_org.is_distance_sort_active then
+        local function summarize(groups)
+            local counts = {}
+            local leader_gid
+            local tanks, healers, dps = 0, 0, 0
             for gid = 1, current_max_groups do
-                local g = groups[gid] or {}
-                for i = 1, #g do
-                    local p = g[i]
-                    if p and tostring(p.name) == leader_name then
-                        return gid
-                    end
+                local t, h, m, r = 0, 0, 0, 0
+                for _, player in ipairs(groups[gid] or {}) do
+                    if leader_name and tostring(player.name) == leader_name then leader_gid = gid end
+                    if player.role == AB_const.TANK then t = t + 1
+                    elseif player.role == AB_const.HEALER then h = h + 1
+                    elseif player.role == AB_const.MDPS then m = m + 1
+                    elseif player.role == AB_const.RDPS then r = r + 1 end
                 end
+                counts[gid] = { t = t, h = h, m = m, r = r }
+                tanks, healers, dps = tanks + t, healers + h, dps + m + r
             end
-            return nil
+            return counts, leader_gid, tanks, healers, dps
         end
 
-        local function counts_by_role(groups)
-            local out = {}
-            for gid = 1, current_max_groups do
-                local t,h,m,r = 0,0,0,0
-                local g = groups[gid] or {}
-                for i = 1, #g do
-                    local p = g[i]
-                    if p and p.role == AB_const.TANK then t = t + 1
-                    elseif p and p.role == AB_const.HEALER then h = h + 1
-                    elseif p and p.role == AB_const.MDPS then m = m + 1
-                    elseif p and p.role == AB_const.RDPS then r = r + 1 end
-                end
-                out[gid] = {t=t,h=h,m=m,r=r}
-            end
-            return out
-        end
-	        local live_counts = counts_by_role(AutoBand.get_wb().group)
-	        local plan_counts = counts_by_role(wb_dist)
-	        local function healer_base_dup_total(groups)
-	            local total = 0
-	            for gid = 1, current_max_groups do
-	                local counts = {}
-	                local g = groups[gid] or {}
-	                for i = 1, #g do
-	                    local p = g[i]
-	                    local c = p and (p.career or p.careerLine) or nil
-	                    if c and AB_util.is_healer_base_career(c) then
-	                        counts[c] = (counts[c] or 0) + 1
-	                    end
-	                end
-	                for _, cnt in pairs(counts) do
-	                    if cnt and cnt > 1 then
-	                        total = total + (cnt - 1)
-	                    end
-	                end
-	            end
-	            return total
-	        end
-	        local live_healer_base_dups = healer_base_dup_total(AutoBand.get_wb().group)
-	        local plan_healer_base_dups = healer_base_dup_total(wb_dist)
-	        local healer_base_improves = plan_healer_base_dups < live_healer_base_dups
-	        local live_tank_mdps_pairing = get_tank_mdps_pairing_score(AutoBand.get_wb().group)
-	        local plan_tank_mdps_pairing = get_tank_mdps_pairing_score(wb_dist)
-	        local tank_mdps_pairing_improves = plan_tank_mdps_pairing > live_tank_mdps_pairing
-	        local same = true
-	        for gid = 1, current_max_groups do
-	            local a = live_counts[gid]; local b = plan_counts[gid]
-	            if a and b then
-	                if a.t~=b.t or a.h~=b.h or a.m~=b.m or a.r~=b.r then same=false; break end
-            end
-        end
-	        if same and (not AB_org.is_distance_sort_active) then
-	            -- Exception: if leader exists and planned wb_dist places the leader in a different group than live, allow organizing
-	            local live_gid_leader = find_leader_gid_in(AutoBand.get_wb().group)
-	            local planned_gid_leader = find_leader_gid_in(wb_dist)
-	            local leader_relocation_needed = live_gid_leader and planned_gid_leader and live_gid_leader ~= planned_gid_leader
-	            if not leader_relocation_needed then
-	                if tank_mdps_pairing_improves then
-	                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-	                        AB_util.print(string.format(
-	                            "No-op override: tank/mdps pairing improves %d->%d. Continuing organize.",
-	                            live_tank_mdps_pairing,
-	                            plan_tank_mdps_pairing))
-	                    end
-	                elseif healer_base_improves then
-	                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-	                        AB_util.print(string.format(
-	                            "No-op override: healer-base spread improves %d->%d duplicate score. Continuing organize.",
-	                            live_healer_base_dups,
-	                            plan_healer_base_dups))
-	                    end
-	                else
-	                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-	                        AB_util.print("No-op: live per-group role counts already match planned counts. Skipping organize.")
-	                    end
-	                    return
-	                end
-            end
-        end
-
-        -- If current layout already satisfies soft caps for Tanks, Healers, and combined DPS
-        -- across used groups, consider it acceptable and skip re-organization.
-        local function satisfies_soft_caps()
-            -- Compute used groups from the LIVE warband, not wb_dist
-            local used_map, used_count = {}, 0
-            local live = AutoBand.get_wb().group
-            for gid = 1, current_max_groups do
-                local g = live[gid]
-                if g and #g > 0 then used_map[gid] = true; used_count = used_count + 1 end
-            end
-            if not used_count or used_count == 0 then return true end
-            local function within_cap_for_role(role_name)
-                -- total across live
-                local total = 0
-                for gid = 1, current_max_groups do
-                    local g = live[gid] or {}
-                    for i=1,#g do local p=g[i]; if p and p.role==role_name then total=total+1 end end
-                end
-                if total <= 0 then return true end
-                local cap = math.floor(total / used_count); if (total % used_count) ~= 0 then cap = cap + 1 end
-                for gid = 1, current_max_groups do
-                    if used_map[gid] then
-                        local g = live[gid] or {}
-                        local cnt = 0; for i=1,#g do local p=g[i]; if p and p.role==role_name then cnt=cnt+1 end end
-                        if cnt > cap then return false end
-                    end
-                end
-                return true
-            end
-            if not within_cap_for_role(AB_const.TANK) then return false end
-            if not within_cap_for_role(AB_const.HEALER) then return false end
-            do
-                -- combined DPS over live
-                local total_dps = 0
-                for gid = 1, current_max_groups do
-                    local g = live[gid] or {}
-                    for i=1,#g do local p=g[i]; if p and (p.role==AB_const.MDPS or p.role==AB_const.RDPS) then total_dps=total_dps+1 end end
-                end
-                if total_dps > 0 then
-                    local cap = math.floor(total_dps / used_count); if (total_dps % used_count) ~= 0 then cap = cap + 1 end
-                    for gid = 1, current_max_groups do
-                        if used_map[gid] then
-                            local g = live[gid] or {}
-                            local cnt = 0; for i=1,#g do local p=g[i]; if p and (p.role==AB_const.MDPS or p.role==AB_const.RDPS) then cnt=cnt+1 end end
-                            if cnt > cap then return false end
-                        end
-                    end
-                end
+        local function satisfies_soft_caps(counts, used, tanks, healers, dps)
+            if used == 0 then return true end
+            local tank_cap = math.ceil(tanks / used)
+            local healer_cap = math.ceil(healers / used)
+            local dps_cap = math.ceil(dps / used)
+            for _, c in ipairs(counts) do
+                if c.t > tank_cap or c.h > healer_cap or c.m + c.r > dps_cap then return false end
             end
             return true
         end
-	        if run_post_balance_passes and (not AB_org.is_distance_sort_active) and satisfies_soft_caps() then
-	            -- If leader placement differs between live and plan, do not short-circuit
-	            local live_gid_leader = find_leader_gid_in(AutoBand.get_wb().group)
-	            local planned_gid_leader = find_leader_gid_in(wb_dist)
-	            local leader_relocation_needed = live_gid_leader and planned_gid_leader and live_gid_leader ~= planned_gid_leader
-	            if not leader_relocation_needed then
-	                if tank_mdps_pairing_improves then
-	                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-	                        AB_util.print(string.format(
-	                            "Soft-cap no-op override: tank/mdps pairing improves %d->%d. Continuing organize.",
-	                            live_tank_mdps_pairing,
-	                            plan_tank_mdps_pairing))
-	                    end
-	                elseif healer_base_improves then
-	                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-	                        AB_util.print(string.format(
-	                            "Soft-cap no-op override: healer-base spread improves %d->%d duplicate score. Continuing organize.",
-	                            live_healer_base_dups,
-	                            plan_healer_base_dups))
-	                    end
-	                else
-	                    if (AutoBand.debugon or AutoBand.live_org_verbose) then
-	                        AB_util.print("No-op: live layout already satisfies soft caps. Skipping organize.")
-	                    end
-	                    return
-	                end
+
+        local function healer_base_dup_total(groups)
+            local total = 0
+            for gid = 1, current_max_groups do
+                total = total + get_healer_base_dup_score_for_group(groups[gid])
+            end
+            return total
+        end
+
+        local live, live_leader, tanks, healers, dps = summarize(wb_obj.group)
+        local plan, planned_leader = summarize(wb_dist)
+        local same = true
+        for gid = 1, current_max_groups do
+            local a, b = live[gid], plan[gid]
+            if a.t ~= b.t or a.h ~= b.h or a.m ~= b.m or a.r ~= b.r then
+                same = false
+                break
+            end
+        end
+
+        -- A balanced roster may still be spread across too many groups.
+        -- Require a complete plan that meets the caps for the smaller group count.
+        local balanced = automatic and satisfies_soft_caps(live, live_groups, tanks, healers, dps)
+        local can_consolidate = consolidating and satisfies_soft_caps(plan, planned_groups, tanks, healers, dps)
+        if balanced and planned_groups < live_groups and not can_consolidate then
+            return report_no_moves("No-op: no complete, balanced plan for fewer groups.")
+        end
+        if same or (balanced and not can_consolidate) then
+            -- Automatic reruns can move the leader into G1 or cover a tank
+            -- shortage. Explicit templates retain their own placement rules.
+            local move_leader = live_leader and planned_leader and live_leader ~= planned_leader
+                and (not automatic or planned_leader == 1)
+            local live_pairing = get_tank_mdps_pairing_score(wb_obj.group)
+            local plan_pairing = get_tank_mdps_pairing_score(wb_dist)
+            local improve_pairing = (not automatic or tanks < live_groups) and plan_pairing > live_pairing
+            local live_dups = healer_base_dup_total(wb_obj.group)
+            local plan_dups = healer_base_dup_total(wb_dist)
+            if not move_leader and not improve_pairing and plan_dups >= live_dups then
+                if same then
+                    return report_no_moves("No-op: live per-group role counts already match planned counts. Skipping organize.")
+                end
+                return report_no_moves("No-op: live layout already satisfies soft caps. Skipping organize.")
+            end
+            if (AutoBand.debugon or AutoBand.live_org_verbose) and not move_leader then
+                if improve_pairing then
+                    AB_util.print(string.format("No-op override: tank/mdps pairing improves %d->%d. Continuing organize.",
+                        live_pairing, plan_pairing))
+                else
+                    AB_util.print(string.format("No-op override: healer-base spread improves %d->%d duplicate score. Continuing organize.",
+                        live_dups, plan_dups))
+                end
             end
         end
     end
@@ -1562,10 +1185,7 @@ function AB_org.auto_organize(template_to_apply)
     -- Early idempotency guard: if no player needs to move per the planned wb_dist,
     -- skip building a move/swap plan altogether.
     if #players_actually_needing_a_move_for_grp_out == 0 then
-        if (AutoBand.debugon or AutoBand.live_org_verbose) then
-            AB_util.print("No-op: current layout matches planned distribution. Skipping moves/swaps.")
-        end
-        return
+        return report_no_moves("No-op: current layout matches planned distribution. Skipping moves/swaps.")
     end
 
     if (AutoBand.debugon or AutoBand.live_org_verbose) then
@@ -1772,7 +1392,7 @@ function AB_org.auto_organize(template_to_apply)
             AB_util.print("Diversity: No same-career duplicates per role detected.")
         end
     else
-        if AutoBand.saved.notify_buffs_enabled then
+        if AutoBand.saved.notify_buffs_enabled and not skip_buff_notice then
             AutoBand.enqueue_command("/wb " .. AutoBand.GetFormattedPrefixRaw(true) .. "Auto organize done! Please check your guards, buffs and such!")
         end
         AB_util.print("Auto organize done!")

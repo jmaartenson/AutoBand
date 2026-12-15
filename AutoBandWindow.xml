@@ -18,7 +18,7 @@
              above the footer), 72-high stock footer bar from height-72 with 39-high buttons
              from height-51 to height-12 and footer text centred on them. -->
         <Size>
-            <AbsPoint x="600" y="885" />
+            <AbsPoint x="600" y="997" />
         </Size>
         <Anchors>
             <Anchor point="center" relativePoint="center" />

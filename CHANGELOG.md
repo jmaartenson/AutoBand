@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.9.84] - 2026-12-15 - Wholdar
+
+### Added
+- Added a local message when `/ab org` leaves groups unchanged.
+- Added a per-character PM limit in Tools. By default, 3 tells in 60 seconds trigger a 5-minute PM suppression period.
+
+### Changed
+- `/ab org` now combines partial groups when roles stay balanced.
+- Restricted `/ab end` and `/ab apply` to the WB leader.
+- Reduced background processing and unnecessary UI updates.
+
+### Fixed
+- Improved role balance and fixed distance sorting with templates.
+- Promotion safeguards now cover zone kicks and stay in effect after `/ab org`.
+- Prevented duplicate kicks and canceled pending kicks when you leave the WB or disable the rule.
+- Monitoring of Enemy Markgroups now pauses when realm-rank CSV lookup is disabled.
+
 ## [0.9.83] - 2026-11-07 - Wholdar
 
 ### Added

@@ -4,7 +4,7 @@ Wholdar's maintained version of AutoBand for Return of Reckoning. Organize your 
 
 ## Install
 
-Download from [Idrinth](https://tools.idrinth.de/addons/autoband/), or use the [RoR addon site](https://addons.returnofreckoning.com/) when listed there. Extract the addon ZIP into `Interface\AddOns`, so it contains `AutoBand\AutoBand.mod`. Requires LibSlash.
+Download from [Idrinth](https://tools.idrinth.de/addons/autoband/), or use the [RoR addon site](https://addons.returnofreckoning.com/). Extract the addon ZIP into `Interface\AddOns`, so it contains `AutoBand\AutoBand.mod`. Requires LibSlash.
 
 The addon packages do not include external scripts.
 

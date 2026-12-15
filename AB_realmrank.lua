@@ -776,7 +776,9 @@ function AutoBand.get_realmrank_snapshot_state(require_fresh, options)
     local cache_first = options.cache_first == true
 
     local loaded
-    if cache_first then
+    if options.refresh then
+        loaded = options.refresh(true)
+    elseif cache_first then
         loaded = AutoBand.ensure_realmrank_snapshot_loaded(false)
     else
         loaded = AutoBand.ensure_realmrank_snapshot_loaded(true)
@@ -860,21 +862,18 @@ function AutoBand.refresh_realmrank_ui_if_visible()
     return true
 end
 
-function AutoBand.realmrank_maybe_warn_requirement_snapshot(low_rank_enforcement_enabled)
+function AutoBand.realmrank_maybe_warn_requirement_snapshot(low_rank_enforcement_enabled, tank_rank, healer_rank, dps_rank)
     local saved = AutoBand.saved
-    local effective_min_rank_tank = nil
-    local effective_min_rank_healer = nil
-    local effective_min_rank_dps = nil
-    if type(AutoBand.get_effective_saved_rank_requirements) == "function" then
-        effective_min_rank_tank, effective_min_rank_healer, effective_min_rank_dps = AutoBand.get_effective_saved_rank_requirements()
+    if low_rank_enforcement_enabled and tank_rank == nil then
+        tank_rank, healer_rank, dps_rank = AutoBand.get_effective_saved_rank_requirements()
     end
     local rr_requirement_active =
         low_rank_enforcement_enabled == true and
         type(saved) == "table" and
         (
-            AutoBand.is_realmrank_requirement_value(effective_min_rank_tank or saved.min_rank_tank or saved.min_rank) or
-            AutoBand.is_realmrank_requirement_value(effective_min_rank_healer or saved.min_rank_healer) or
-            AutoBand.is_realmrank_requirement_value(effective_min_rank_dps or saved.min_rank_dps or saved.min_rank)
+            AutoBand.is_realmrank_requirement_value(tank_rank or saved.min_rank_tank or saved.min_rank) or
+            AutoBand.is_realmrank_requirement_value(healer_rank or saved.min_rank_healer) or
+            AutoBand.is_realmrank_requirement_value(dps_rank or saved.min_rank_dps or saved.min_rank)
         )
 
     local rr_warning_state = AutoBand.rankreq_poller_warning_state
@@ -1243,8 +1242,10 @@ function AutoBand.get_effective_saved_rank_requirements()
     return AutoBand.get_effective_rank_requirements(tank_rank, healer_rank, dps_rank)
 end
 
-function AutoBand.get_effective_saved_rank_requirement_for_role(role)
-    local tank_rank, healer_rank, dps_rank = AutoBand.get_effective_saved_rank_requirements()
+function AutoBand.get_effective_saved_rank_requirement_for_role(role, tank_rank, healer_rank, dps_rank)
+    if tank_rank == nil then
+        tank_rank, healer_rank, dps_rank = AutoBand.get_effective_saved_rank_requirements()
+    end
     local role_key = normalize_rank_requirement_role(role)
     if role_key == AB_const.TANK then
         return tank_rank
@@ -2635,8 +2636,8 @@ local function get_realmrank_lookup_result(name_raw, opts)
         AutoBand.cleanup_realmrank_fallback_cache(false, now_seconds)
     end
 
-    local csv_is_stale = false
-    if AutoBand.is_realmrank_data_stale then
+    local csv_is_stale = opts.csv_is_stale
+    if csv_is_stale == nil and AutoBand.is_realmrank_data_stale then
         csv_is_stale = AutoBand.is_realmrank_data_stale() == true
     end
     if not csv_is_stale and type(AutoBand.realmrank_lookup) == "table" then
@@ -2680,7 +2681,7 @@ local function get_realmrank_lookup_result(name_raw, opts)
                     csv_role = normalize_realmrank_role(AutoBand.realmrank_role_lookup[name_key])
                 end
                 local display_name = csv_name or normalized_display or name_key
-                if touch_cache then
+                if touch_cache or opts.touch_csv then
                     upsert_realmrank_fallback_entry(name_key, display_name, rr_number, now_seconds, {
                         character_id = csv_character_id,
                         level = csv_level,
@@ -2753,21 +2754,9 @@ function AutoBand.get_realm_rank_lookup_result(name_raw, opts)
 end
 
 function AutoBand.get_realm_rank_for_name(name_raw)
-    local result = get_realmrank_lookup_result(name_raw, { allow_cache_fallback = true })
-    if result and result.source == "csv" then
-        local touched = get_realmrank_lookup_result(name_raw, {
-            allow_cache_fallback = false,
-            touch_cache = true,
-            skip_cleanup = true
-        })
-        if touched then
-            result = touched
-        end
-    end
-    if result then
-        return result.rr
-    end
-    return nil
+    -- Only a fresh CSV hit should extend the fallback entry's lifetime.
+    local result = get_realmrank_lookup_result(name_raw, { allow_cache_fallback = true, touch_csv = true })
+    return result and result.rr
 end
 
 function AutoBand.get_effective_realm_rank_for_player(player)
@@ -2875,16 +2864,19 @@ function AutoBand.checkpoint_realmrank_cache_for_wb(wbdata)
     local now_seconds = AutoBand.get_realmrank_cache_now_seconds()
     AutoBand.cleanup_realmrank_fallback_cache(false, now_seconds)
 
+    -- A roster checkpoint reads one snapshot. Recheck its age on the next pass.
+    local opts = {
+        allow_cache_fallback = true,
+        touch_cache = true,
+        now_seconds = now_seconds,
+        skip_cleanup = true,
+        csv_is_stale = AutoBand.is_realmrank_data_stale()
+    }
     for _, grp in ipairs(wbdata) do
         if grp and type(grp.players) == "table" then
             for _, player in ipairs(grp.players) do
                 if player and player.name then
-                    get_realmrank_lookup_result(player.name, {
-                        allow_cache_fallback = true,
-                        touch_cache = true,
-                        now_seconds = now_seconds,
-                        skip_cleanup = true
-                    })
+                    get_realmrank_lookup_result(player.name, opts)
                 end
             end
         end
@@ -3337,7 +3329,7 @@ local function get_online_enemy_mark_groups(wanted_groups)
     return groups
 end
 
--- Read-only choices for the Realm page: Enemy markgroups plus saved monitored and
+-- Read-only choices for the Realm page: Enemy Markgroups plus saved monitored and
 -- default groups that Enemy no longer lists (available = false). Monitored groups
 -- come first; each section is sorted by name.
 -- Metadata only: the empty wanted-group table skips every member traversal
@@ -3449,7 +3441,7 @@ end
 
 local function print_online_enemy_group_list(groups)
     if type(groups) ~= "table" or #groups == 0 then
-        AB_util.print("No Enemy markgroups found.")
+        AB_util.print("No Enemy Markgroups found.")
         return
     end
 
@@ -3458,7 +3450,7 @@ local function print_online_enemy_group_list(groups)
         default_key = normalize_online_group_key(AutoBand.saved.online_markgroup_default_key)
     end
 
-    AB_util.print("Enemy markgroups:")
+    AB_util.print("Enemy Markgroups:")
     for _, group in ipairs(groups) do
         if group and group.name_s then
             local color = group.color or AB_const.COLOR_SKY
@@ -3549,7 +3541,7 @@ local function clear_online_monitors()
 end
 
 -- Gate for adding a monitored markgroup, setting the default group and Check now:
--- Enemy markgroups plus usable fresh CSV. Read-only (see peek_realmrank_availability).
+-- Enemy Markgroups plus usable fresh CSV. Read-only (see peek_realmrank_availability).
 function AutoBand.peek_online_markgroup_availability()
     if not has_online_enemy_templates() then
         return false, "enemy_missing", "Enemy addon not loaded."
@@ -3601,7 +3593,7 @@ function AutoBand.set_online_monitor_group(key, enabled, opts)
     local group = find_online_markgroup_metadata(normalized)
     if not group then
         if not opts.silent then
-            AB_util.print("[Error] Enemy markgroup not found: " .. tostring(key))
+            AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(key))
         end
         return false, "not_found"
     end
@@ -3643,7 +3635,7 @@ function AutoBand.set_online_default_group(key, opts)
     local group = find_online_markgroup_metadata(normalized)
     if not group then
         if not opts.silent then
-            AB_util.print("[Error] Enemy markgroup not found: " .. tostring(key))
+            AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(key))
         end
         return false, "not_found"
     end
@@ -4278,7 +4270,7 @@ local function print_online_monitor_startup_state(snapshot, options)
     return true
 end
 
-local function try_emit_online_monitor_startup_state()
+local function try_emit_online_monitor_startup_state(snapshot_options)
     ensure_online_monitor_runtime()
 
     if AutoBand.online_monitor_startup_pending ~= true then
@@ -4320,7 +4312,7 @@ local function try_emit_online_monitor_startup_state()
 
     local snapshot_state = nil
     if type(AutoBand.get_realmrank_snapshot_state) == "function" then
-        snapshot_state = AutoBand.get_realmrank_snapshot_state(true)
+        snapshot_state = AutoBand.get_realmrank_snapshot_state(true, snapshot_options)
     end
     if type(snapshot_state) ~= "table" or snapshot_state.status ~= "ok" then
         AutoBand.online_monitor_startup_pending = false
@@ -4398,7 +4390,7 @@ local function try_emit_online_monitor_startup_state()
 end
 AutoBand.try_emit_online_monitor_startup_state = try_emit_online_monitor_startup_state
 
-local function run_online_monitor_tick()
+local function run_online_monitor_tick(snapshot_options)
     ensure_online_monitor_runtime()
     local monitor_count = get_online_monitor_count()
     if monitor_count <= 0 then
@@ -4411,7 +4403,7 @@ local function run_online_monitor_tick()
     -- Check the CSV before walking any markgroup members.
     local snapshot_state = nil
     if type(AutoBand.get_realmrank_snapshot_state) == "function" then
-        snapshot_state = AutoBand.get_realmrank_snapshot_state(true)
+        snapshot_state = AutoBand.get_realmrank_snapshot_state(true, snapshot_options)
     end
     if type(snapshot_state) ~= "table" or snapshot_state.status ~= "ok" then
         return

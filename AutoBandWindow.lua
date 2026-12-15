@@ -19,7 +19,7 @@ AutoBandWindow.Tabs[AB_const.TABS_REALM] = { button = "AutoBandWindowTabsRealm",
 AutoBandWindow.WIDTH = 600
 AutoBandWindow.PAGE_HEIGHTS = {
     [AB_const.TABS_TEMPLATE] = 980,
-    [AB_const.TABS_TOOLS] = 885,
+    [AB_const.TABS_TOOLS] = 997,
     [AB_const.TABS_CONFIG] = 1042,
     [AB_const.TABS_REALM] = 763,
 }
@@ -73,6 +73,10 @@ function AutoBandWindow.RefreshGlobalStrip()
     local blocking = AutoBand.is_pm_block_active()
     C.check(PM_CHECK, blocking)
     C.label(PM_LABEL, "Block AutoBand PMs", blocking and C.WARN or C.TEXT)
+    if AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS then
+        C.label(AutoBandWindowTools.name .. "PmLimitHeader",
+            blocking and "Outgoing PMs (blocked)" or "Outgoing PMs", blocking and C.WARN or C.HEADER)
+    end
     C.check(WB_CHECK, not is_warband_disabled())
     C.label(WB_LABEL, "Warband features", C.TEXT)
     AutoBandWindow.RefreshWarbandEnabledState()
@@ -210,7 +214,7 @@ function AutoBandWindow.RefreshChannelControls()
     end
     if AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS then
         AutoBandWindowTools.RefreshSearchChannelControls()
-        AutoBandWindowTools.RefreshActionButtons()
+        AutoBandWindowTools.RefreshActionButtons(true)
     end
     return true
 end
@@ -221,11 +225,11 @@ function AutoBandWindow.RefreshActionAvailability()
         return false
     end
     if AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS then
-        AutoBandWindowTools.RefreshActionButtons()
+        AutoBandWindowTools.RefreshActionButtons(true)
     elseif AutoBandWindow.SelectedTab == AB_const.TABS_TEMPLATE then
-        AutoBandWindowTemplate.RefreshActionButtons()
+        AutoBandWindowTemplate.RefreshActionButtons(true)
     elseif AutoBandWindow.SelectedTab == AB_const.TABS_REALM then
-        AutoBandWindowRealm.RefreshActionButtons()
+        AutoBandWindowRealm.RefreshActionButtons(true)
     end
     return true
 end

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-<UiMod name="AutoBand" version="0.9.83" date="2026-11-07">
+<UiMod name="AutoBand" version="0.9.84" date="2026-12-15">
 	<Author name="Differential, Eowoyn, Botanich, Talladego, Wholdar, Ninjas and Kpihuss" email="no@way" />
 	<VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
 	<Description text="Automated Warband composition tool with role balancing, auto-kick rules, templates, and in-game GUI." />

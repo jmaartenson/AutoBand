@@ -230,6 +230,17 @@ function C.disabled(name)
     return ButtonGetDisabledFlag(name) == true
 end
 
+-- Remember only the last paint. Permission checks still run on every event
+-- and click, and a full page redraw always reapplies the native state.
+local action_disabled = {}
+function C.set_action_enabled(name, enabled, changes_only)
+    local disabled = enabled ~= true
+    if changes_only and action_disabled[name] == disabled then return end
+    ButtonSetDisabledFlag(name, disabled)
+    WindowSetShowing(name .. "DisabledHover", disabled)
+    action_disabled[name] = disabled
+end
+
 -- Grey out a checkbox and its label together (the pressed state is kept).
 function C.enable_check(checkbox, label, enabled)
     ButtonSetDisabledFlag(checkbox, enabled ~= true)

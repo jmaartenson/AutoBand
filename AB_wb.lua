@@ -36,7 +36,7 @@ local function should_exclude_realm_healer_alt_spec(career_line)
     return career_line == GameData.CareerLine.RUNE_PRIEST or career_line == GameData.CareerLine.ZEALOT
 end
 
-local function get_alt_spec_transformed_career(career_line)
+function AB_wb.get_alt_spec_transformed_career(career_line)
     if should_exclude_realm_healer_alt_spec(career_line) then
         return career_line
     end
@@ -295,7 +295,7 @@ end
 function AB_wb.getArcheType(_self, player, alt_lookup)
     local name_str = tostring(player.name)
     if alt_lookup and alt_lookup[name_str] then
-        return get_alt_spec_transformed_career(player.careerLine)
+        return AB_wb.get_alt_spec_transformed_career(player.careerLine)
     end
 
     if alt_lookup == nil then
@@ -303,8 +303,8 @@ function AB_wb.getArcheType(_self, player, alt_lookup)
             return player.careerLine
         end
         for _, p in pairs(RoRGroupScoreboard.playersDataRaw) do
-            if p.name == towstring(player.name) and p.archtype > 0 then
-                return get_alt_spec_transformed_career(player.careerLine)
+            if p.name == towstring(player.name) and (tonumber(p.archtype) or 0) > 0 then
+                return AB_wb.get_alt_spec_transformed_career(player.careerLine)
             end
         end
     end

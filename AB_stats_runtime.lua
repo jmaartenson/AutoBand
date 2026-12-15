@@ -95,7 +95,7 @@ local function realmstats_maybe_emit_initial_report(csv_loaded)
     return true
 end
 
-local function realmstats_try_emit_startup_if_ready()
+local function realmstats_try_emit_startup_if_ready(refresh)
     ensure_realmstats_startup_runtime()
 
     if type(AutoBand.is_realmrank_soft_disabled) == "function" and AutoBand.is_realmrank_soft_disabled() then
@@ -117,8 +117,9 @@ local function realmstats_try_emit_startup_if_ready()
 
     local csv_loaded = AutoBand.realmstats_startup_has_csv == true
     if not csv_loaded and AutoBand.realmstats_startup_force_attempted ~= true then
-        if type(AutoBand.refresh_realmrank_cache) == "function" then
-            csv_loaded = AutoBand.refresh_realmrank_cache(true) == true
+        refresh = refresh or AutoBand.refresh_realmrank_cache
+        if type(refresh) == "function" then
+            csv_loaded = refresh(true) == true
             if csv_loaded and AutoBand.is_realmrank_data_stale and AutoBand.is_realmrank_data_stale() then
                 csv_loaded = false
             end

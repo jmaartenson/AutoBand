@@ -2,7 +2,7 @@
 -- The constants
 
 AB_const = {}
-AB_const.VERSION = "0.9.83"
+AB_const.VERSION = "0.9.84"
 
 AB_const.DEFAULT_PREFIX_TEXT = "AutoBand"
 AB_const.MAX_PREFIX_LENGTH = 20
@@ -93,6 +93,10 @@ AB_const.GROUP_SIZE = 6
 AB_const.MAX_WB_GROUPS = 4
 AB_const.HEARTBEAT = 5
 AB_const.KICK_PERIOD = 5
+AB_const.PM_LIMIT_COUNT = 3
+AB_const.PM_LIMIT_SECONDS = 60
+AB_const.PM_LIMIT_MAX_SECONDS = 3600
+AB_const.PM_LIMIT_MINUTES = 5
 AB_const.DEFAULT_CMD_TICKS = 1
 -- Longest queued chat command (e.g. "/wb <prefix markup> text") a too-far warning line
 -- may be before it splits. Live 2026-10-30: /wb lines of 499 characters arrive intact;

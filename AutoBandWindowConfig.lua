@@ -400,6 +400,8 @@ local function draw_prefix_preview()
     -- on the body label, so trailing glyph spacing cannot open a gap before the close
     -- part; the close width is measured once per font. An empty body gives 0.
     local text_name = P .. "PrefixPreviewLabel"
+    -- The temporary text includes the closing bracket and can exceed the old draft's width.
+    WindowSetDimensions(text_name, PREVIEW_SLOT, PREVIEW_H)
     local function measure_parts(font)
         apply_preview_font(font)
         local cw = set_bracket(P .. "PrefixPreviewClose", towstring(close_plain), close_plain)
@@ -413,7 +415,7 @@ local function draw_prefix_preview()
                 if close_w == nil then
                     local w = C.natural_text_size(text_name, towstring(close_plain), string.len(close_plain))
                     if w ~= nil then
-                        close_w = math.ceil(w)
+                        close_w = w
                         bracket_widths[key] = close_w
                     end
                 end
@@ -421,7 +423,7 @@ local function draw_prefix_preview()
             local with_close = C.natural_text_size(text_name, body .. towstring(close_plain),
                 string.len(body_plain) + string.len(close_plain))
             if with_close ~= nil and close_w ~= nil then
-                tw = math.max(0, math.ceil(with_close) - close_w)
+                tw = math.max(0, math.ceil(with_close - close_w))
             else
                 tw = string.len(body_plain) * 8
             end
