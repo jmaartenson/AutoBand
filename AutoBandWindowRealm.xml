@@ -18,9 +18,9 @@
             <EventHandler event="OnInitialize" function="AutoBandWindowRealm.Initialize" />
         </EventHandlers>
         <Windows>
-            <Window name="$parentStatsFrame" layer="background" handleinput="false">
+            <Window name="$parentStatsFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
                 <Size>
-                    <AbsPoint x="576" y="102" />
+                    <AbsPoint x="576" y="111" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
@@ -34,7 +34,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="10" />
+                        <AbsPoint x="24" y="12" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -45,7 +45,7 @@
             <Button name="$parentStatsMonitorCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="42" />
+                        <AbsPoint x="24" y="48" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -60,7 +60,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="46" />
+                        <AbsPoint x="52" y="51" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -75,7 +75,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="46" />
+                        <AbsPoint x="306" y="51" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -86,7 +86,7 @@
             <Button name="$parentButtonMinusThreshold" inherits="EA_Button_DefaultMinus">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="428" y="44" />
+                        <AbsPoint x="428" y="50" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -112,7 +112,7 @@
             <Button name="$parentButtonPlusThreshold" inherits="EA_Button_DefaultPlus">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="494" y="44" />
+                        <AbsPoint x="494" y="50" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -127,7 +127,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="76" />
+                        <AbsPoint x="24" y="84" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -163,23 +163,13 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnLinkMouseOverEnd" />
                 </EventHandlers>
             </Label>
-            <Window name="$parentLeadersHeaderSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="106" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="106" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Window name="$parentLeadersFrame" layer="background" handleinput="false">
+            <Window name="$parentLeadersFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
                 <Size>
-                    <AbsPoint x="576" y="106" />
+                    <AbsPoint x="576" y="112" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="12" y="134" />
+                        <AbsPoint x="12" y="127" />
                     </Anchor>
                 </Anchors>
             </Window>
@@ -189,7 +179,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="140" />
+                        <AbsPoint x="24" y="135" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -215,7 +205,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="176" />
+                        <AbsPoint x="52" y="175" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -242,7 +232,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="176" />
+                        <AbsPoint x="334" y="175" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -257,7 +247,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="214" />
+                        <AbsPoint x="24" y="211" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -272,7 +262,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="214" />
+                        <AbsPoint x="306" y="211" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -283,7 +273,7 @@
             <Button name="$parentButtonMinusWBLeadMin" inherits="EA_Button_DefaultMinus">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="500" y="212" />
+                        <AbsPoint x="500" y="210" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -309,7 +299,7 @@
             <Button name="$parentButtonPlusWBLeadMin" inherits="EA_Button_DefaultPlus">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="558" y="212" />
+                        <AbsPoint x="558" y="210" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -318,23 +308,138 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
                 </EventHandlers>
             </Button>
-            <Window name="$parentGroupsHeaderSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="240" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="240" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Window name="$parentGroupsFrame" layer="background" handleinput="false">
+            <Window name="$parentDataFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
                 <Size>
-                    <AbsPoint x="576" y="142" />
+                    <AbsPoint x="576" y="116" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="12" y="268" />
+                        <AbsPoint x="12" y="251" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="$parentDataHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="274" y="24" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="259" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="$parentRRStatusLabel" inherits="EA_Label_DefaultText_Small" textalign="right" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="270" y="20" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="261" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="$parentRRLookupCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="296" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnRRLookupCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="$parentRRLookupLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="246" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="299" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="$parentRefreshLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="170" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="336" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="$parentRefreshEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="1">
+                <Size>
+                    <AbsPoint x="80" y="30" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="200" y="330" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowRealm.OnRefreshApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowRealm.OnRefreshEscape" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Button name="$parentRefreshApplyButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="112" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="292" y="325" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnRefreshApply" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Button name="$parentRefreshNowButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="150" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="414" y="325" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnRefreshNow" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Window name="$parentGroupsFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size>
+                    <AbsPoint x="576" y="149" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="379" />
                     </Anchor>
                 </Anchors>
             </Window>
@@ -344,7 +449,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="274" />
+                        <AbsPoint x="24" y="387" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -372,7 +477,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="309" />
+                        <AbsPoint x="24" y="424" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -386,7 +491,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="90" y="304" />
+                        <AbsPoint x="90" y="419" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -401,7 +506,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="356" y="309" />
+                        <AbsPoint x="356" y="424" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -413,7 +518,7 @@
             <Button name="$parentMonitorCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="346" />
+                        <AbsPoint x="24" y="459" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -428,7 +533,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="350" />
+                        <AbsPoint x="52" y="462" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -440,7 +545,7 @@
             <Button name="$parentDefaultGroupCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="346" />
+                        <AbsPoint x="306" y="459" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -455,7 +560,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="350" />
+                        <AbsPoint x="334" y="462" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -470,7 +575,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="380" />
+                        <AbsPoint x="24" y="494" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -504,141 +609,6 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnLinkMouseOverEnd" />
                 </EventHandlers>
             </Label>
-            <Window name="$parentDataHeaderSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="410" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="410" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Window name="$parentDataFrame" layer="background" handleinput="false">
-                <Size>
-                    <AbsPoint x="576" y="113" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="12" y="438" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Label name="$parentDataHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="274" y="24" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="444" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Label name="$parentRRStatusLabel" inherits="EA_Label_DefaultText_Small" textalign="right" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="270" y="20" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="446" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Button name="$parentRRLookupCheckBox" inherits="EA_Button_DefaultCheckBox">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="476" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnRRLookupCheckBox" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Label name="$parentRRLookupLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="246" y="26" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="480" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnLabelClick" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Label name="$parentRefreshLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="170" y="26" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="516" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <EditBox name="$parentRefreshEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="1">
-                <Size>
-                    <AbsPoint x="80" y="30" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="200" y="514" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnKeyEnter" function="AutoBandWindowRealm.OnRefreshApply" />
-                    <EventHandler event="OnKeyEscape" function="AutoBandWindowRealm.OnRefreshEscape" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </EditBox>
-            <Button name="$parentRefreshApplyButton" inherits="EA_Button_DefaultResizeable">
-                <Size>
-                    <AbsPoint x="112" y="39" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="292" y="509" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnRefreshApply" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Button name="$parentRefreshNowButton" inherits="EA_Button_DefaultResizeable">
-                <Size>
-                    <AbsPoint x="150" y="39" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="414" y="509" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowRealm.OnRefreshNow" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowRealm.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowRealm.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
         </Windows>
     </Window>
 </Windows>

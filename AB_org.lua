@@ -87,14 +87,7 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
     -- Expose to template picker for leader bias (reset at function end)
     AutoBand.organizer_leader_name = leader_name
 
-    -- When an explicit template is provided (and distance sort is not in use),
-    -- preserve the template shape by skipping post-balance passes.
-    local template_slot_count = 0
-    if type(template_to_apply) == "table" then
-        template_slot_count = AB_util.size_wb(template_to_apply)
-    end
-    local strict_template_mode = (template_slot_count > 0) and (not AB_org.is_distance_sort_active)
-    local run_post_balance_passes = not strict_template_mode
+    local strict_template_mode, career_move = false, false
 
     wb_obj:foreach_player(
         function(gid, player, pid)
@@ -102,7 +95,8 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
                 local player_entry_for_bin = {
                     ["name"] = player.name,
                     ["role"] = player.role,
-                    ["career"] = player.careerLine,
+                    -- Keep a known role in the shuffle even if the client omits the career.
+                    ["career"] = player.careerLine or 0,
                     ["level"] = player.level,
                     ["original_gid"] = gid
                 }
@@ -256,8 +250,9 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
         AB_org._distance_phase = nil
     else
         -- Default organization without distance segregation
-        AB_template.match(wb_obj, wb_dist, roles_not_taken, bins_role, template_to_apply)
+        strict_template_mode, career_move = AB_template.match(wb_obj, wb_dist, roles_not_taken, bins_role, template_to_apply)
     end
+    local run_post_balance_passes = not strict_template_mode
 
     -- Post planning: role soft-cap balancing across used groups and orphan collapse
     local function count_groups(groups)
@@ -535,7 +530,8 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
         local fallback
         for _, index in ipairs(indices) do
             local player = wb_dist[gid][index]
-            if not (automatic and gid == 1 and leader_name and tostring(player.name) == leader_name) then
+            local keep_leader = automatic and gid == 1 and leader_name and tostring(player.name) == leader_name
+            if not player.career_reserved and not keep_leader then
                 if player.original_gid ~= gid then return index end
                 fallback = fallback or index
             end
@@ -563,7 +559,7 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
                                 local best_role_delta = 0
                                 local best_healer_base_delta = 0
                                 for gid2 = 1, max_groups do
-                                    if gid2 ~= gid and wb_dist[gid2] and #wb_dist[gid2] > 0 then
+                                    if p_out and gid2 ~= gid and wb_dist[gid2] and #wb_dist[gid2] > 0 then
                                         -- In distance mode, do not swap across the close/far boundary
                                         local boundary_ok = true
                                         if AB_org.is_distance_sort_active then
@@ -1019,11 +1015,14 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
         if balanced and planned_groups < live_groups and not can_consolidate then
             return report_no_moves("No-op: no complete, balanced plan for fewer groups.")
         end
-        if same or (balanced and not can_consolidate) then
+        -- Equal role counts can hide a required same-role career swap.
+        if not career_move and (same or (balanced and not can_consolidate)) then
             -- Automatic reruns can move the leader into G1 or cover a tank
             -- shortage. Explicit templates retain their own placement rules.
-            local move_leader = live_leader and planned_leader and live_leader ~= planned_leader
-                and (not automatic or planned_leader == 1)
+            -- In an explicit layout the leader may already be filling a career
+            -- slot. A different pick among equivalent players is not a reason
+            -- to shuffle them again once the requested groups are satisfied.
+            local move_leader = automatic and live_leader and live_leader ~= 1 and planned_leader == 1
             local live_pairing = get_tank_mdps_pairing_score(wb_obj.group)
             local plan_pairing = get_tank_mdps_pairing_score(wb_dist)
             local improve_pairing = (not automatic or tanks < live_groups) and plan_pairing > live_pairing
@@ -1393,7 +1392,8 @@ function AB_org.auto_organize(template_to_apply, skip_buff_notice)
         end
     else
         if AutoBand.saved.notify_buffs_enabled and not skip_buff_notice then
-            AutoBand.enqueue_command("/wb " .. AutoBand.GetFormattedPrefixRaw(true) .. "Auto organize done! Please check your guards, buffs and such!")
+            AutoBand.enqueue_command("/wb " .. AutoBand.GetFormattedPrefixRaw(true) .. "Auto organize done! Please check your guards, buffs and such!",
+                nil, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil)
         end
         AB_util.print("Auto organize done!")
     end
@@ -1653,7 +1653,8 @@ function AB_org.swap_players(wb_current_groups_sim_param, p1_edge_orig, p2_edge_
     if (AutoBand.live_org_verbose and not AutoBand.debugon) then
         AB_util.print(string.format("LiveOrg: Enqueue Swap - %s with %s", tostring(p1_name_to_swap), tostring(p2_name_to_swap)))
     end
-    AutoBand.enqueue_command(L"/warbandswap " .. towstring(p1_name_to_swap) .. L" " .. towstring(p2_name_to_swap))
+    AutoBand.enqueue_command(L"/warbandswap " .. towstring(p1_name_to_swap) .. L" " .. towstring(p2_name_to_swap),
+        nil, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil)
     -- Clear leader hint
     AutoBand.organizer_leader_name = nil
 end
@@ -1714,7 +1715,8 @@ function AB_org.move_player(wb_current_groups_sim_param, p_edge)
     if (AutoBand.live_org_verbose and not AutoBand.debugon) then
         AB_util.print(string.format("LiveOrg: Enqueue Move - %s from G%d to G%d", tostring(p_edge.name), p_edge.fromgid, p_edge.togid))
     end
-    AutoBand.enqueue_command(L"/warbandmove " .. towstring(p_edge.name) .. L" " .. towstring(p_edge.togid), 3)
+    AutoBand.enqueue_command(L"/warbandmove " .. towstring(p_edge.name) .. L" " .. towstring(p_edge.togid),
+        3, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil)
 end
 
 --------------------------------------------------------------------

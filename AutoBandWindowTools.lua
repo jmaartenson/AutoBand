@@ -1,5 +1,4 @@
--- AutoBand Tools tab (default): Manage Players, Manual Search for Players (with
--- advertising options and auto-search), Organize and Outgoing PMs.
+-- Warband tab and its optional floating recruitment shortcut.
 AutoBandWindowTools = {}
 
 AutoBandWindowTools.name = "AutoBandWindowToolsTab"
@@ -8,6 +7,9 @@ local C = AutoBandWindowCommon
 local P = AutoBandWindowTools.name
 local refreshing = false
 local pm_fields_ready = false
+local RECRUIT = "AutoBandRecruit"
+local recruit_ready = false
+local recruit_enabled, recruit_press
 
 AutoBandWindowTools.tools_data = {
     [AB_const.KICK_OFFLINE] = { button = "KickOfflineCheckBox", label = "KickOfflineLabel", func_kick = AutoBand.cmd_kick_toofar, func_print = AutoBand.cmd_list_offline },
@@ -163,7 +165,7 @@ function ACTIONS.ZoneVoteButton()
 end
 
 -- Leaders and members alike may search (as /ab searchroles).
-function ACTIONS.SearchRoleButton()
+function AutoBandWindowTools.CanManualSearch()
     if not warband_enabled() then
         return false, WB_OFF
     end
@@ -177,7 +179,120 @@ function ACTIONS.SearchRoleButton()
     if not in_warband() and AutoBand.saved.autoform_search_enabled ~= true then
         return false, "Not in a warband (or turn on Autoform)."
     end
-    return true
+    return true, nil, args
+end
+ACTIONS.SearchRoleButton = AutoBandWindowTools.CanManualSearch
+
+-- The floating control is independent of page visibility and template settings.
+-- Each sheet follows scripts/build_recruit_atlas.py. The icon and trim
+-- are prefiltered together, with one transparent pixel around each copy.
+local recruit_art = {
+    iron = "AutoBandRecruitIron", wildwood = "AutoBandRecruitWildwood", moonrise = "AutoBandRecruitMoonrise",
+}
+local recruit_cells, large_sizes = {}, {192, 160, 144, 128, 112, 104}
+local bound_texture, bound_size
+
+do
+    local x, y, height = 1, 1, 0
+    local function add(size)
+        if x + size >= 512 then x, y, height = 1, y + height + 2, 0 end
+        recruit_cells[size] = {x, y}
+        x, height = x + size + 2, math.max(height, size)
+    end
+    for _, size in ipairs(large_sizes) do add(size) end
+    for size = 96, 16, -1 do add(size) end
+end
+
+local function recruit_pixels()
+    if type(DynamicImageSetTextureDimensions) ~= "function" or type(WindowGetScale) ~= "function" then return 48 end
+    local scale = WindowGetScale(RECRUIT)
+    if type(scale) ~= "number" or not (scale > 0 and scale < math.huge) then return 48 end
+    -- WAR-64 draws 48 units at 0.90772 scale as 43 physical pixels.
+    local pixels = math.floor(48 * scale)
+    if pixels <= 96 then return math.max(16, pixels) end
+    local best = 96
+    -- On a tie, shrink the larger copy instead of stretching the smaller one.
+    for i = #large_sizes, 1, -1 do
+        local size = large_sizes[i]
+        if math.abs(pixels - size) <= math.abs(pixels - best) then best = size end
+    end
+    return best
+end
+
+function AutoBandWindowTools.RefreshRecruitTexture(theme)
+    if not recruit_ready or not AutoBand.saved.show_recruit_button then return end
+    local texture = recruit_art[theme] or recruit_art[AutoBand.saved.ui_theme] or recruit_art.iron
+    local size = recruit_pixels()
+    if texture == bound_texture and size == bound_size then return end
+    local cell = recruit_cells[size]
+    DynamicImageSetTexture(RECRUIT .. "Icon", texture, cell[1], cell[2])
+    if type(DynamicImageSetTextureDimensions) == "function" then
+        DynamicImageSetTextureDimensions(RECRUIT .. "Icon", size, size)
+    end
+    bound_texture, bound_size = texture, size
+end
+
+function AutoBandWindowTools.RefreshRecruitAction(enabled)
+    if not recruit_ready or not AutoBand.saved.show_recruit_button then return end
+    if enabled == nil then enabled = AutoBandWindowTools.CanManualSearch() end
+    if enabled ~= recruit_enabled then
+        recruit_enabled = enabled
+        WindowSetAlpha(RECRUIT, enabled and 1 or 0.45)
+    end
+end
+
+local function show_recruit_button(show)
+    recruit_press = nil
+    AutoBand.saved.show_recruit_button = show
+    C.check(P .. "RecruitButtonCheckBox", show)
+    AutoBandWindowTools.RefreshRecruitTexture()
+    WindowSetShowing(RECRUIT, show)
+    AutoBandWindowTools.RefreshRecruitAction()
+end
+
+function AutoBandWindowTools.InitializeRecruitButton()
+    if not recruit_ready and type(WindowRegisterEventHandler) == "function" then
+        local events = SystemData.Events or {}
+        for _, event in ipairs({"CUSTOM_UI_SCALE_CHANGED", "RESOLUTION_CHANGED", "INTERFACE_RELOADED"}) do
+            if events[event] then
+                WindowRegisterEventHandler(RECRUIT, events[event], "AutoBandWindowTools.RefreshRecruitTexture")
+            end
+        end
+    end
+    recruit_enabled = nil
+    recruit_ready = true
+    show_recruit_button(AutoBand.saved.show_recruit_button == true)
+end
+
+function AutoBandWindowTools.OnRecruitButtonCheckBox()
+    show_recruit_button(ButtonGetPressedFlag(P .. "RecruitButtonCheckBox") == true)
+end
+
+function AutoBandWindowTools.HideRecruitButton()
+    C.hide_tooltip()
+    show_recruit_button(false)
+end
+
+-- Compare both positions: the cursor can travel while the icon is pinned
+-- against the screen edge. A release alone must never run the leader's checks.
+function AutoBandWindowTools.OnRecruitDown()
+    recruit_press = nil
+    if not AutoBand.saved.show_recruit_button or not WindowGetShowing(RECRUIT) then return end
+    local x, y = WindowGetScreenPosition(RECRUIT)
+    local mouse = SystemData.MousePosition or {}
+    recruit_press = { x = x, y = y, mx = mouse.x, my = mouse.y }
+end
+
+function AutoBandWindowTools.OnRecruitUp()
+    local start = recruit_press
+    recruit_press = nil
+    if not start or not AutoBand.saved.show_recruit_button or not WindowGetShowing(RECRUIT) then return end
+    local x, y = WindowGetScreenPosition(RECRUIT)
+    if x ~= start.x or y ~= start.y then return end
+    local mouse = SystemData.MousePosition or {}
+    if start.mx and mouse.x and math.abs(mouse.x - start.mx) > 4 then return end
+    if start.my and mouse.y and math.abs(mouse.y - start.my) > 4 then return end
+    AutoBandWindowTools.OnSearchRoleButton()
 end
 
 function ACTIONS.PrintButton()
@@ -227,12 +342,13 @@ function AutoBandWindowTools.RefreshActionButtons(changes_only)
     for _, button in ipairs(GATED_BUTTONS) do
         local ok = ACTIONS[button]()
         C.set_action_enabled(P .. button, ok, changes_only)
+        if button == "SearchRoleButton" then AutoBandWindowTools.RefreshRecruitAction(ok) end
     end
     local purpose_editable = ACTIONS.PurposeComboBox() == true
     if changes_only and last_purpose_editable == purpose_editable then return end
     ComboBoxSetDisabledFlag(P .. "PurposeComboBox", false)
     local rgb = purpose_editable and C.TEXT or C.DIM
-    LabelSetTextColor(P .. "PurposeLabel", rgb[1], rgb[2], rgb[3])
+    C.color(P .. "PurposeLabel", rgb)
     refresh_purpose_text(purpose_editable)
     last_purpose_editable = purpose_editable
 end
@@ -273,13 +389,13 @@ local function refresh_purpose()
 end
 
 function AutoBandWindowTools.Initialize()
-    C.label(P .. "KickLabel", "Manage Players", C.HEADER)
-    C.label(P .. "SearchRoleLabel", "Manual Search for Players", C.HEADER)
-    C.label(P .. "OrganizeHeader", "Organize", C.HEADER)
+    C.label(P .. "KickLabel", "Check members", C.HEADER)
+    C.label(P .. "SearchRoleLabel", "Recruit players", C.HEADER)
+    C.label(P .. "OrganizeHeader", "Organize groups", C.HEADER)
     C.label(P .. "PmLimitLabel", "Limit PMs per character", C.TEXT)
     ButtonSetText(P .. "PmLimitApplyButton", L"Apply")
-    ButtonSetText(P .. "PrintButton", L"Print")
-    ButtonSetText(P .. "KickButton", L"Kick")
+    ButtonSetText(P .. "PrintButton", L"Print list")
+    ButtonSetText(P .. "KickButton", L"Kick players")
     ButtonSetText(P .. "ZoneVoteButton", L"ZoneVote")
     C.init_info_link(P .. "ArrivalLink", "(Arrivals)", 20)
     C.label(P .. "SearchRoleChan1Label", "Region")
@@ -288,26 +404,27 @@ function AutoBandWindowTools.Initialize()
     C.label(P .. "PurposeLabel", "Purpose", C.TEXT)
     C.label(P .. "DiscordReqLabel", "Append \"Discord req\"", C.TEXT)
     C.label(P .. "NoMicLabel", "No mic")
-    C.label(P .. "AutoFormSearchLabel", "Autoform WB on search if needed", C.TEXT)
-    ButtonSetText(P .. "SearchRoleButton", L"Manual Search")
-    ButtonSetText(P .. "FormWarbandButton", L"Form WB")
-    C.label(P .. "AutoSearchLabel", "Auto Search in Region (5 mins)")
-    C.label(P .. "AutoPartyNoteLabel", "Auto Update /partynote for WB", C.TEXT)
-    ButtonSetText(P .. "OrganizeButton", L"Organize WB")
+    C.label(P .. "AutoFormSearchLabel", "Autoform on search", C.TEXT)
+    C.label(P .. "RecruitButtonLabel", "Show Recruit icon", C.TEXT)
+    ButtonSetText(P .. "SearchRoleButton", L"Search now")
+    ButtonSetText(P .. "FormWarbandButton", L"Form warband")
+    C.label(P .. "AutoSearchLabel", "Recruit in Region every 5 minutes")
+    C.label(P .. "AutoPartyNoteLabel", "Update the warband party note", C.TEXT)
+    ButtonSetText(P .. "OrganizeButton", L"Organize warband")
     ButtonSetText(P .. "ScoreboardButton", L"AB Scoreboard")
-    C.label(P .. "NotifyBuffsLabel", "Notify WB after Organize", C.TEXT)
-    C.label(P .. "PrintRoleLabel", "Print Role Assignments", C.TEXT)
+    C.label(P .. "NotifyBuffsLabel", "Announce after organizing", C.TEXT)
+    C.label(P .. "PrintRoleLabel", "Print role assignments", C.TEXT)
     C.label(P .. "ArrivalTagsLabel", "Arrival tags", C.TEXT)
     local arrival_label_width = C.natural_text_size(P .. "ArrivalTagsLabel", nil, #"Arrival tags")
     WindowSetDimensions(P .. "ArrivalTagsLabel", arrival_label_width and math.ceil(arrival_label_width) or 99, 26)
     C.label(P .. "KickOfflineLabel", "Too far", C.TEXT)
     C.label(P .. "KickRankLabel", "Low rank", C.TEXT)
-    C.label(P .. "KickZoneLabel", "Not in leader's / assistants' zone", C.TEXT)
+    C.label(P .. "KickZoneLabel", "Outside leader and assistant zones", C.TEXT)
     for _, func in pairs(AutoBandWindowTools.tools_data) do
         ButtonSetCheckButtonFlag(P .. func.button, true)
     end
     C.init_checks(P, { "SearchRoleChan1", "SearchRoleChanT4", "SearchRoleChan5", "DiscordReq", "NoMic", "AutoFormSearch",
-        "AutoSearch", "AutoPartyNote", "NotifyBuffs", "PrintRole", "ArrivalTags", "PmLimit" })
+        "AutoSearch", "AutoPartyNote", "NotifyBuffs", "PrintRole", "ArrivalTags", "PmLimit", "RecruitButton" })
     pm_fields_ready = true
     AutoBandWindowTools.ResetSearchChannels()
 
@@ -388,8 +505,7 @@ function AutoBandWindowTools.OnPmLimitEscape()
     refresh_pm_limits()
 end
 
-function AutoBandWindowTools.Refresh(opts)
-    refreshing = true
+function AutoBandWindowTools.RefreshPm(opts)
     local limiting = saved("pm_limit_enabled")
     C.check(P .. "PmLimitCheckBox", limiting)
     local pm_color = limiting and C.TEXT or C.DIM
@@ -397,24 +513,34 @@ function AutoBandWindowTools.Refresh(opts)
     C.label(P .. "PmSecondsLabel", "Within (s)", pm_color)
     C.label(P .. "PmMinutesLabel", "Pause (min)", pm_color)
     if opts and opts.pm_limit_changed then refresh_pm_limits() end
+end
+
+function AutoBandWindowTools.RefreshMembers()
     for fid, func in pairs(AutoBandWindowTools.tools_data) do
         C.check(P .. func.button, kick_filters()[fid] == true)
     end
+    AutoBandWindowTools.RefreshActionButtons()
+end
+
+function AutoBandWindowTools.Refresh(opts)
+    refreshing = true
+    AutoBandWindowTools.RefreshPm(opts)
+    AutoBandWindowTools.RefreshMembers()
     refresh_purpose()
     C.check(P .. "DiscordReqCheckBox", saved("search_discord_req_enabled"))
     C.check(P .. "NoMicCheckBox", saved("search_no_mic_enabled"))
     C.enable_check(P .. "NoMicCheckBox", P .. "NoMicLabel", saved("search_discord_req_enabled"))
     C.check(P .. "AutoFormSearchCheckBox", saved("autoform_search_enabled"))
+    C.check(P .. "RecruitButtonCheckBox", saved("show_recruit_button"))
     C.check(P .. "AutoSearchCheckBox", saved("autonote_enabled"))
     C.check(P .. "AutoPartyNoteCheckBox", saved("autopartynote_enabled"))
     C.check(P .. "NotifyBuffsCheckBox", saved("notify_buffs_enabled"))
     C.check(P .. "PrintRoleCheckBox", saved("printrole_enabled"))
     C.check(P .. "ArrivalTagsCheckBox", saved("print_arrival_notify_tags_enabled"))
     local tags_rgb = saved("printrole_enabled") and C.TEXT or C.DIM
-    LabelSetTextColor(P .. "ArrivalTagsLabel", tags_rgb[1], tags_rgb[2], tags_rgb[3])
+    C.color(P .. "ArrivalTagsLabel", tags_rgb)
     C.label(P .. "OrganizeUsesLabel", C.fit_text(P .. "OrganizeUsesLabel", "uses ", default_preset_name(), "", USES_FIT), C.DIM)
     AutoBandWindowTools.RefreshSearchChannelControls()
-    AutoBandWindowTools.RefreshActionButtons()
     refreshing = false
 end
 
@@ -543,7 +669,9 @@ function AutoBandWindowTools.OnZoneVoteButton()
     end
 end
 
-function AutoBandWindowTools.OnArrivalLink() AutoBand.cmd_arrival({}) end
+function AutoBandWindowTools.OnArrivalLink()
+    AutoBandWindowArrivals.Toggle()
+end
 
 -- Advertising and organize messages -------------------------------------------------
 -- Checkboxes bound to a toggling /ab command: run it only when the box and the saved
@@ -619,6 +747,7 @@ function AutoBandWindowTools.OnArrivalTagsCheckBox()
 end
 
 local LABEL_TARGETS = {
+    RecruitButtonLabel = "RecruitButton",
     PmLimitLabel = "PmLimit",
     DiscordReqLabel = "DiscordReq", NoMicLabel = "NoMic", AutoFormSearchLabel = "AutoFormSearch",
     AutoSearchLabel = "AutoSearch", AutoPartyNoteLabel = "AutoPartyNote", NotifyBuffsLabel = "NotifyBuffs",
@@ -717,7 +846,7 @@ local TOOLTIPS = {
     OrganizeButton = "Sorts the warband into groups.\nRight-click: keep nearby players together.",
     ScoreboardButton = "Previews the scoreboard.",
     ZoneVoteButton = "Starts a zone vote.",
-    ArrivalLink = "Shows the order members joined.",
+    ArrivalLink = "View or edit arrival order for backfill.",
     SearchRoleButton = "Posts what the warband needs.",
     PrintButton = "Lists the checked members in chat.",
     KickButton = kick_tooltip,
@@ -730,6 +859,7 @@ local TOOLTIPS = {
         return text
     end,
     AutoFormSearchCheckBox = "Forms a warband first when you search solo.",
+    RecruitButtonCheckBox = "Shows a movable icon for manual recruitment.",
     AutoSearchCheckBox = "Posts needs in Region every 5 minutes while you lead.",
     AutoPartyNoteCheckBox = "Keeps the party note listing needed roles.",
     NotifyBuffsCheckBox = "Announces in /wb when Organize finishes.",
@@ -800,6 +930,28 @@ local function tooltip_for(control)
         text = text .. "\nUnavailable: " .. C.channel_reason(channel)
     end
     return text
+end
+
+local recruit_channels = { region = "Region", t4 = "/t4", lfg = "LFG" }
+function AutoBandWindowTools.OnRecruitMouseOver()
+    AutoBandWindowTools.RefreshRecruitTexture()
+    local enabled, reason, channels = AutoBandWindowTools.CanManualSearch()
+    AutoBandWindowTools.RefreshRecruitAction(enabled)
+    if not enabled then
+        C.show_tooltip("AutoBand: " .. (reason:find("\n", 1, true) and "Join Region or LFG." or reason))
+        return
+    end
+    for i, channel in ipairs(channels) do
+        channels[i] = recruit_channels[channel]
+    end
+    local last = table.remove(channels)
+    local prefix = #channels > 0 and table.concat(channels, ", ") .. " and " or ""
+    C.show_tooltip("AutoBand: Recruit in " .. prefix .. last .. ".")
+end
+
+function AutoBandWindowTools.OnRecruitMouseOverEnd()
+    recruit_press = nil
+    C.hide_tooltip()
 end
 
 function AutoBandWindowTools.OnControlMouseOver()

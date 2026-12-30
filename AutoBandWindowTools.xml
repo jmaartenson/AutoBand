@@ -4,7 +4,7 @@
 </Scripts>
 <Windows>
 
-    <!-- Tools (default tab): Manage Players, Manual Search for Players, Organize. Instance AutoBandWindowToolsTab. -->
+    <!-- Warband: recruiting and PMs on the left, group actions and member checks on the right. Instance AutoBandWindowToolsTab. -->
     <Window name="AutoBandWindowTools" layer="secondary" movable="false">
         <Anchors>
             <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow">
@@ -18,215 +18,13 @@
             <EventHandler event="OnInitialize" function="AutoBandWindowTools.Initialize" />
         </EventHandlers>
         <Windows>
-            <Window name="$parentKickFrame" layer="background" handleinput="false">
+            <Window name="$parentSearchRoleFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
                 <Size>
-                    <AbsPoint x="576" y="153" />
+                    <AbsPoint x="576" y="336" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
                         <AbsPoint x="12" y="4" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Label name="$parentKickLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="552" y="24" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="10" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Button name="$parentKickOfflineCheckBox" inherits="EA_Button_DefaultCheckBox">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="42" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickOfflineCheckBox" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Label name="$parentKickOfflineLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="246" y="26" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="46" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnClickKickOfflineLabel" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Button name="$parentKickRankCheckBox" inherits="EA_Button_DefaultCheckBox">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="42" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickRankCheckBox" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Label name="$parentKickRankLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="242" y="26" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="46" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnClickKickRankLabel" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Button name="$parentKickZoneCheckBox" inherits="EA_Button_DefaultCheckBox">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="80" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickZoneCheckBox" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Label name="$parentKickZoneLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size>
-                    <AbsPoint x="524" y="26" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="84" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnClickKickZoneLabel" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Button name="$parentPrintButton" inherits="EA_Button_DefaultResizeable">
-                <Size>
-                    <AbsPoint x="112" y="39" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="114" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPrintButton" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Window name="$parentPrintButtonDisabledHover" alpha="0.0" handleinput="true">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parentPrintButton">
-                        <AbsPoint x="0" y="0" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="$parentPrintButton">
-                        <AbsPoint x="0" y="0" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Window>
-            <Button name="$parentKickButton" inherits="EA_Button_DefaultResizeable">
-                <Size>
-                    <AbsPoint x="112" y="39" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="146" y="114" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickButton" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Window name="$parentKickButtonDisabledHover" alpha="0.0" handleinput="true">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parentKickButton">
-                        <AbsPoint x="0" y="0" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="$parentKickButton">
-                        <AbsPoint x="0" y="0" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Window>
-            <Button name="$parentZoneVoteButton" inherits="EA_Button_DefaultResizeable">
-                <Size>
-                    <AbsPoint x="120" y="39" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="268" y="114" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnZoneVoteButton" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Window name="$parentZoneVoteButtonDisabledHover" alpha="0.0" handleinput="true">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parentZoneVoteButton">
-                        <AbsPoint x="0" y="0" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="$parentZoneVoteButton">
-                        <AbsPoint x="0" y="0" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Window>
-            <Window name="$parentSearchRoleLabelSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="157" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="157" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Window name="$parentSearchRoleFrame" layer="background" handleinput="false">
-                <Size>
-                    <AbsPoint x="576" y="307" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="12" y="185" />
                     </Anchor>
                 </Anchors>
             </Window>
@@ -236,7 +34,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="191" />
+                        <AbsPoint x="24" y="12" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -247,7 +45,7 @@
             <Button name="$parentSearchRoleChan1CheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="223" />
+                        <AbsPoint x="24" y="54" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -262,7 +60,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="227" />
+                        <AbsPoint x="52" y="57" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -274,7 +72,7 @@
             <Button name="$parentSearchRoleChanT4CheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="165" y="223" />
+                        <AbsPoint x="212" y="54" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -285,11 +83,11 @@
             </Button>
             <Label name="$parentSearchRoleChanT4Label" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
                 <Size>
-                    <AbsPoint x="105" y="26" />
+                    <AbsPoint x="78" y="26" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="193" y="227" />
+                        <AbsPoint x="240" y="57" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -301,7 +99,7 @@
             <Button name="$parentSearchRoleChan5CheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="223" />
+                        <AbsPoint x="400" y="54" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -312,11 +110,11 @@
             </Button>
             <Label name="$parentSearchRoleChan5Label" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
                 <Size>
-                    <AbsPoint x="242" y="26" />
+                    <AbsPoint x="148" y="26" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="227" />
+                        <AbsPoint x="428" y="57" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -331,7 +129,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="264" />
+                        <AbsPoint x="24" y="97" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -345,7 +143,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="165" y="259" />
+                        <AbsPoint x="165" y="92" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -357,7 +155,7 @@
             <Button name="$parentDiscordReqCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="301" />
+                        <AbsPoint x="24" y="134" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -372,7 +170,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="305" />
+                        <AbsPoint x="52" y="137" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -384,7 +182,7 @@
             <Button name="$parentNoMicCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="301" />
+                        <AbsPoint x="306" y="134" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -399,7 +197,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="305" />
+                        <AbsPoint x="334" y="137" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -411,7 +209,7 @@
             <Button name="$parentAutoFormSearchCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="339" />
+                        <AbsPoint x="24" y="172" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -422,11 +220,36 @@
             </Button>
             <Label name="$parentAutoFormSearchLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
                 <Size>
-                    <AbsPoint x="524" y="26" />
+                    <AbsPoint x="246" y="26" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="343" />
+                        <AbsPoint x="52" y="175" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="$parentRecruitButtonCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="172" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnRecruitButtonCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="$parentRecruitButtonLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="242" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="334" y="175" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -437,11 +260,11 @@
             </Label>
             <Button name="$parentSearchRoleButton" inherits="EA_Button_DefaultResizeable">
                 <Size>
-                    <AbsPoint x="160" y="39" />
+                    <AbsPoint x="266" y="39" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="373" />
+                        <AbsPoint x="24" y="212" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -466,11 +289,11 @@
             </Window>
             <Button name="$parentFormWarbandButton" inherits="EA_Button_DefaultResizeable">
                 <Size>
-                    <AbsPoint x="112" y="39" />
+                    <AbsPoint x="270" y="39" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="194" y="373" />
+                        <AbsPoint x="306" y="212" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -496,7 +319,7 @@
             <Button name="$parentAutoSearchCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="424" />
+                        <AbsPoint x="24" y="264" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -511,7 +334,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="428" />
+                        <AbsPoint x="52" y="267" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -523,7 +346,7 @@
             <Button name="$parentAutoPartyNoteCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="462" />
+                        <AbsPoint x="24" y="302" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -538,7 +361,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="466" />
+                        <AbsPoint x="52" y="305" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -547,23 +370,13 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
                 </EventHandlers>
             </Label>
-            <Window name="$parentOrganizeHeaderSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="492" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="492" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Window name="$parentOrganizeFrame" layer="background" handleinput="false">
+            <Window name="$parentOrganizeFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
                 <Size>
-                    <AbsPoint x="576" y="153" />
+                    <AbsPoint x="576" y="176" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="12" y="520" />
+                        <AbsPoint x="12" y="352" />
                     </Anchor>
                 </Anchors>
             </Window>
@@ -573,7 +386,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="526" />
+                        <AbsPoint x="24" y="360" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -587,7 +400,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="528" />
+                        <AbsPoint x="306" y="362" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -597,11 +410,11 @@
             </Label>
             <Button name="$parentOrganizeButton" inherits="EA_Button_DefaultResizeable">
                 <Size>
-                    <AbsPoint x="160" y="39" />
+                    <AbsPoint x="266" y="39" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="554" />
+                        <AbsPoint x="24" y="399" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -627,11 +440,11 @@
             </Window>
             <Button name="$parentScoreboardButton" inherits="EA_Button_DefaultResizeable">
                 <Size>
-                    <AbsPoint x="170" y="39" />
+                    <AbsPoint x="270" y="39" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="194" y="554" />
+                        <AbsPoint x="306" y="399" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -657,7 +470,7 @@
             <Button name="$parentNotifyBuffsCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="605" />
+                        <AbsPoint x="24" y="452" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -672,7 +485,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="609" />
+                        <AbsPoint x="52" y="455" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -684,7 +497,7 @@
             <Button name="$parentPrintRoleCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="643" />
+                        <AbsPoint x="24" y="492" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -699,7 +512,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="647" />
+                        <AbsPoint x="52" y="495" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -711,7 +524,7 @@
             <Button name="$parentArrivalTagsCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="643" />
+                        <AbsPoint x="306" y="492" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -726,7 +539,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="647" />
+                        <AbsPoint x="334" y="495" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -750,156 +563,28 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
                 </EventHandlers>
             </Label>
-            <!-- Outgoing PMs. The full block in the global strip always takes priority. -->
-            <Window name="$parentPmLimitSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="673" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="673" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Window name="$parentPmLimitFrame" layer="background" handleinput="false">
-                <Size><AbsPoint x="576" y="84" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="12" y="701" />
-                    </Anchor>
-                </Anchors>
-            </Window>
-            <Label name="$parentPmLimitHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size><AbsPoint x="270" y="26" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="707" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Button name="$parentPmLimitCheckBox" inherits="EA_Button_DefaultCheckBox">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="703" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPmLimitCheckBox" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
-            <Label name="$parentPmLimitLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size><AbsPoint x="242" y="26" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="707" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnLabelClick" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <Label name="$parentPmCountLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size><AbsPoint x="44" y="26" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="749" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <EditBox name="$parentPmCountEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="2" taborder="1">
-                <Size><AbsPoint x="44" y="30" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="72" y="747" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
-                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
-                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </EditBox>
-            <Label name="$parentPmSecondsLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size><AbsPoint x="96" y="26" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="128" y="749" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <EditBox name="$parentPmSecondsEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="2">
-                <Size><AbsPoint x="60" y="30" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="228" y="747" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
-                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
-                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </EditBox>
-            <Label name="$parentPmMinutesLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
-                <Size><AbsPoint x="114" y="26" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="749" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Label>
-            <EditBox name="$parentPmMinutesEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="3">
-                <Size><AbsPoint x="60" y="30" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="424" y="747" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
-                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
-                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </EditBox>
-            <Button name="$parentPmLimitApplyButton" inherits="EA_Button_DefaultResizeable">
-                <Size><AbsPoint x="84" y="39" /></Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="492" y="742" />
-                    </Anchor>
-                </Anchors>
-                <EventHandlers>
-                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPmLimitApply" />
-                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
-                </EventHandlers>
-            </Button>
+        </Windows>
+    </Window>
+    <!-- Only the movable parent takes input. Ignore releases after a drag. -->
+    <Window name="AutoBandRecruit" movable="true" handleinput="true" savesettings="true" layer="secondary" show="false">
+        <Size><AbsPoint x="48" y="48" /></Size>
+        <Anchors>
+            <Anchor point="center" relativePoint="center" relativeTo="Root" />
+        </Anchors>
+        <EventHandlers>
+            <EventHandler event="OnLButtonDown" function="AutoBandWindowTools.OnRecruitDown" />
+            <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnRecruitUp" />
+            <EventHandler event="OnRButtonUp" function="AutoBandWindowTools.HideRecruitButton" />
+            <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnRecruitMouseOver" />
+            <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnRecruitMouseOverEnd" />
+        </EventHandlers>
+        <Windows>
+            <DynamicImage name="$parentIcon" texture="AutoBandRecruitIron" handleinput="false">
+                <Size><AbsPoint x="48" y="48" /></Size>
+                <TexCoords x="157" y="886" />
+                <TexDims x="48" y="48" />
+                <Anchors><Anchor point="center" relativePoint="center" /></Anchors>
+            </DynamicImage>
         </Windows>
     </Window>
 </Windows>

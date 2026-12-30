@@ -562,6 +562,7 @@ function AutoBand.zonevote_update_start_warband_message(elapsed)
         return
     end
 
+    if not AutoBand.zonevote_current_title_matches_result_table(true) then return end
     local message = AutoBand.zonevote_start_notice_pending_text
     AutoBand.zonevote_start_notice_pending_text = nil
     zonevote_trace("start delay elapsed="
@@ -667,6 +668,7 @@ function AutoBand.zonevote_update_warband_reminder(elapsed)
         return
     end
 
+    if not AutoBand.zonevote_current_title_matches_result_table(true) then return end
     AutoBand.zonevote_half_reminder_sent = true
     local reminder = AutoBand.zonevote_build_reminder_warband_text()
     local cast, total, remaining = AutoBand.zonevote_get_vote_progress()
@@ -722,7 +724,7 @@ function AutoBand.zonevote_clear_result_state(reason)
     end
 end
 
-function AutoBand.zonevote_current_title_matches_result_table()
+function AutoBand.zonevote_current_title_matches_result_table(allow_pending_title)
     if AutoBand.zonevote_result_active ~= true or not AutoBand.zonevote_result_title then
         zonevote_debug("title check inactive active=" .. tostring(AutoBand.zonevote_result_active)
             .. " stored=" .. zonevote_debug_text(AutoBand.zonevote_result_title))
@@ -735,6 +737,7 @@ function AutoBand.zonevote_current_title_matches_result_table()
         return true
     end
 
+    if allow_pending_title and current_title == "" then return true end
     if current_title == AutoBand.zonevote_result_title then
         zonevote_debug("title check ok stored=" .. zonevote_debug_text(AutoBand.zonevote_result_title)
             .. " current=" .. zonevote_debug_text(current_title))

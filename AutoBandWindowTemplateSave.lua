@@ -5,7 +5,7 @@ AutoBandWindowTemplateSave.callback = nil
 function AutoBandWindowTemplateSave.Initialize()
     LabelSetText(AutoBandWindowTemplateSave.name .. "TitleBarText", L"New Template")
     LabelSetText(AutoBandWindowTemplateSave.name .. "NameLabel", L"Enter a name:")
-    ButtonSetText(AutoBandWindowTemplateSave.name .. "OKButton", L"OK")
+    ButtonSetText(AutoBandWindowTemplateSave.name .. "OKButton", L"Save")
     ButtonSetText(AutoBandWindowTemplateSave.name .. "CancelButton", L"Cancel")
 end
 

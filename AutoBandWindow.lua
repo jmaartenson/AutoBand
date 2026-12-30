@@ -6,23 +6,25 @@ AutoBandWindow.warband_disabled_label_name = AutoBandWindow.name .. "WarbandDisa
 
 AutoBandWindow.SelectedTab = AB_const.TABS_TOOLS
 
--- Original tabs in their original order (Tools opens by default), plus Realm.
--- `page` is the AutoBand.reset_settings_page key.
+-- The draw order follows the sidebar. Preserve the original four IDs for callers.
 AutoBandWindow.Tabs = {}
-AutoBandWindow.Tabs[AB_const.TABS_TEMPLATE] = { button = "AutoBandWindowTabsTemplate", label = "Templates", page = "templates", module = AutoBandWindowTemplate }
-AutoBandWindow.Tabs[AB_const.TABS_TOOLS] = { button = "AutoBandWindowTabsTools", label = "Tools", page = "tools", module = AutoBandWindowTools }
-AutoBandWindow.Tabs[AB_const.TABS_CONFIG] = { button = "AutoBandWindowTabsConfig", label = "Config", page = "config", module = AutoBandWindowConfig }
-AutoBandWindow.Tabs[AB_const.TABS_REALM] = { button = "AutoBandWindowTabsRealm", label = "Realm", page = "realm", module = AutoBandWindowRealm }
-
--- Window size per tab: 600 wide; height = 134 + 4 + content + 6 + 72 footer
--- (content heights come from the page XML layout).
-AutoBandWindow.WIDTH = 600
-AutoBandWindow.PAGE_HEIGHTS = {
-    [AB_const.TABS_TEMPLATE] = 980,
-    [AB_const.TABS_TOOLS] = 997,
-    [AB_const.TABS_CONFIG] = 1042,
-    [AB_const.TABS_REALM] = 763,
-}
+local function page(id, name, label, key, module, first_edit)
+    AutoBandWindow.Tabs[id] = {
+        button = "AutoBandWindowTabs" .. name, window = "AutoBandWindow" .. name .. "Tab",
+        label = label, page = key, module = module, first_edit = first_edit,
+    }
+end
+page(AB_const.TABS_TOOLS, "Tools", "Warband", "tools", AutoBandWindowTools)
+page(AB_const.TABS_RECRUITMENT, "Recruitment", "Recruitment", "recruitment", AutoBandWindowRecruitment,
+    "AutoBandWindowRecruitmentTabFormatEditBox")
+page(AB_const.TABS_MEMBERS, "Members", "Members", "members")
+page(AB_const.TABS_TEMPLATE, "Template", "Templates", "templates", AutoBandWindowTemplate)
+page(AB_const.TABS_CONFIG, "Config", "Roles & ranks", "config", AutoBandWindowConfig)
+page(AB_const.TABS_PLACEMENT, "Placement", "Role spread", "placement", nil, "AutoBandWindowTemplateTabDistanceEditBox")
+page(AB_const.TABS_CHAT, "Chat", "Chat & PMs", "chat", nil, "AutoBandWindowConfigTabPrefixEditBox")
+page(AB_const.TABS_REALM, "Realm", "Realm", "realm", AutoBandWindowRealm, "AutoBandWindowRealmTabRefreshEditBox")
+AutoBandWindow.WIDTH = 780
+AutoBandWindow.HEIGHT = 698
 
 -- Shell footer controls (hidden on Templates, which has its original footer).
 local FOOTER = { "PageDefaultsButton", "PresetLabel", "VersionLabel" }
@@ -58,8 +60,8 @@ function AutoBandWindow.RefreshWarbandEnabledState()
     if not window_exists(title_label_name) or not window_exists(AutoBandWindow.warband_disabled_label_name) then
         return false
     end
-    LabelSetText(title_label_name, disabled and L"AutoBand - WB OFF" or L"AutoBand")
-    LabelSetText(AutoBandWindow.warband_disabled_label_name, L"WB OFF")
+    LabelSetText(title_label_name, L"AutoBand")
+    LabelSetText(AutoBandWindow.warband_disabled_label_name, L"OFF")
     LabelSetTextColor(AutoBandWindow.warband_disabled_label_name, 255, 128, 64)
     WindowSetShowing(AutoBandWindow.warband_disabled_label_name, disabled)
     return true
@@ -67,18 +69,19 @@ end
 
 -- Global strip: Block AutoBand PMs and Warband features, on every page.
 function AutoBandWindow.RefreshGlobalStrip()
+    AutoBandWindowTools.RefreshRecruitAction()
     if not window_exists(PM_CHECK) or not AutoBandWindow.showing() then
         return false
     end
     local blocking = AutoBand.is_pm_block_active()
     C.check(PM_CHECK, blocking)
-    C.label(PM_LABEL, "Block AutoBand PMs", blocking and C.WARN or C.TEXT)
-    if AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS then
+    C.label(PM_LABEL, "Block PMs", blocking and C.WARN or C.TEXT)
+    if AutoBandWindow.SelectedTab == AB_const.TABS_CHAT then
         C.label(AutoBandWindowTools.name .. "PmLimitHeader",
             blocking and "Outgoing PMs (blocked)" or "Outgoing PMs", blocking and C.WARN or C.HEADER)
     end
     C.check(WB_CHECK, not is_warband_disabled())
-    C.label(WB_LABEL, "Warband features", C.TEXT)
+    C.label(WB_LABEL, "Warband", C.TEXT)
     AutoBandWindow.RefreshWarbandEnabledState()
     return true
 end
@@ -132,13 +135,14 @@ function AutoBandWindow.Initialize()
     ButtonSetCheckButtonFlag(PM_CHECK, true)
     ButtonSetCheckButtonFlag(WB_CHECK, true)
     ButtonSetText(AutoBandWindow.name .. "PageDefaultsButton", L"Restore Defaults")
-    LabelSetText(AutoBandWindow.name .. "VersionLabel", L"v" .. towstring(AB_const.VERSION))
+    C.label(AutoBandWindow.name .. "VersionLabel", "v" .. AB_const.VERSION, C.DIM)
     C.match_text_height(AutoBandWindow.name .. "VersionLabel", VERSION_W)
     WindowSetShowing(AutoBandWindow.mapicon_name, AutoBand.saved.displayicon == true)
     AutoBandWindow.show_selected_tab()
 end
 
 function AutoBandWindow.Hide()
+    if AutoBandWindowArrivals then AutoBandWindowArrivals.Close() end
     WindowSetShowing(AutoBandWindow.name, false)
 end
 
@@ -147,47 +151,54 @@ function AutoBandWindow.Show()
     AutoBandWindow.show_selected_tab()
 end
 
--- Fit the window to the tab while keeping its top edge where it is: re-anchor the
--- top-left corner to Root at the current position (screen pixels / window scale,
--- verified natively), then set the new height.
-function AutoBandWindow.ApplyTabHeight()
-    local height = AutoBandWindow.PAGE_HEIGHTS[AutoBandWindow.SelectedTab] or AutoBandWindow.PAGE_HEIGHTS[AB_const.TABS_TOOLS]
-    if type(WindowGetDimensions) == "function" then
-        local ok_dim, _, current = pcall(WindowGetDimensions, AutoBandWindow.name)
-        if ok_dim and tonumber(current) == height then
-            return
-        end
+-- These three views reuse the original control handlers and their saved keys.
+local function refresh_page(tab, opts)
+    if tab.page == "members" then
+        AutoBandWindowTools.RefreshMembers()
+        AutoBandWindowConfig.RefreshMembers()
+    elseif tab.page == "placement" then
+        AutoBandWindowTemplate.RefreshPlacement(opts)
+    elseif tab.page == "chat" then
+        AutoBandWindowConfig.RefreshChat(opts)
+        AutoBandWindowTools.RefreshPm(opts)
+    elseif tab.module and type(tab.module.Refresh) == "function" then
+        tab.module.Refresh(opts)
     end
-    if type(WindowGetScreenPosition) == "function" and type(WindowGetScale) == "function" then
-        local ok_pos, x, y = pcall(WindowGetScreenPosition, AutoBandWindow.name)
-        local ok_scale, scale = pcall(WindowGetScale, AutoBandWindow.name)
-        scale = tonumber(scale)
-        if ok_pos and ok_scale and tonumber(x) and tonumber(y) and scale and scale > 0 then
-            WindowClearAnchors(AutoBandWindow.name)
-            WindowAddAnchor(AutoBandWindow.name, "topleft", "Root", "topleft", tonumber(x) / scale, tonumber(y) / scale)
-        end
-    end
-    WindowSetDimensions(AutoBandWindow.name, AutoBandWindow.WIDTH, height)
 end
 
 -- Exactly one page visible; its tab pressed. Page Show() is the page entry: it also
 -- loads edit boxes from the saved values.
 function AutoBandWindow.show_selected_tab()
+    if AutoBandWindowArrivals and AutoBandWindow.SelectedTab ~= AB_const.TABS_TOOLS then
+        AutoBandWindowArrivals.Close()
+    end
     if AutoBandWindow.Tabs[AutoBandWindow.SelectedTab] == nil then
         AutoBandWindow.SelectedTab = AB_const.TABS_TOOLS
     end
-    AutoBandWindow.ApplyTabHeight()
     local shell_footer = AutoBandWindow.SelectedTab ~= AB_const.TABS_TEMPLATE
     for _, control in ipairs(FOOTER) do
         WindowSetShowing(AutoBandWindow.name .. control, shell_footer)
     end
     for index, tab in ipairs(AutoBandWindow.Tabs) do
         if index ~= AutoBandWindow.SelectedTab then
-            tab.module.Hide()
+            WindowSetShowing(tab.window, false)
         end
-        ButtonSetPressedFlag(tab.button, index == AutoBandWindow.SelectedTab)
+        local selected = index == AutoBandWindow.SelectedTab
+        ButtonSetPressedFlag(tab.button, selected)
+        WindowSetShowing(tab.button .. "Active", selected)
     end
-    AutoBandWindow.Tabs[AutoBandWindow.SelectedTab].module.Show()
+    local tab = AutoBandWindow.Tabs[AutoBandWindow.SelectedTab]
+    if tab.module then
+        tab.module.Show()
+    else
+        refresh_page(tab, { distance_changed = true, prefix_text_changed = true, pm_limit_changed = true })
+        WindowSetShowing(tab.window, true)
+    end
+    -- RoR selects the first edit box on page entry. Keep Tab navigation intact
+    -- and leave focus alone during ordinary refreshes.
+    if tab.first_edit and type(WindowAssignFocus) == "function" and AutoBandWindow.showing() then
+        WindowAssignFocus(tab.first_edit, false)
+    end
     AutoBandWindow.RefreshGlobalStrip()
     AutoBandWindow.RefreshPresetLabel()
 end
@@ -195,38 +206,46 @@ end
 -- Redraw the visible page, strip and footer after a setting changed elsewhere (slash
 -- command, preset load, promotion). A hidden window is redrawn on its next Show().
 function AutoBandWindow.RefreshVisiblePage(opts)
+    if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
     if not window_exists(AutoBandWindow.name) or not AutoBandWindow.showing() then
+        AutoBandWindowTools.RefreshRecruitAction()
         return false
     end
     AutoBandWindow.RefreshGlobalStrip()
     AutoBandWindow.RefreshPresetLabel()
     local tab = AutoBandWindow.Tabs[AutoBandWindow.SelectedTab]
-    if tab and type(tab.module.Refresh) == "function" then
-        tab.module.Refresh(type(opts) == "table" and opts or {})
+    if tab then
+        refresh_page(tab, type(opts) == "table" and opts or {})
     end
     return true
 end
 
--- CHANNEL_NAMES_UPDATED: only the visible page's channel-gated controls.
+-- Channel changes also affect the floating button when the settings are closed.
 function AutoBandWindow.RefreshChannelControls()
     if not window_exists(AutoBandWindow.name) or not AutoBandWindow.showing() then
+        AutoBandWindowTools.RefreshRecruitAction()
         return false
     end
     if AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS then
         AutoBandWindowTools.RefreshSearchChannelControls()
         AutoBandWindowTools.RefreshActionButtons(true)
+    else
+        AutoBandWindowTools.RefreshRecruitAction()
     end
     return true
 end
 
 -- Group/warband/vote lifecycle events: only the visible page's action buttons.
 function AutoBandWindow.RefreshActionAvailability()
-    if not window_exists(AutoBandWindow.name) or not AutoBandWindow.showing() then
-        return false
-    end
-    if AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS then
+    if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
+    local visible = window_exists(AutoBandWindow.name) and AutoBandWindow.showing()
+    if visible and (AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS or AutoBandWindow.SelectedTab == AB_const.TABS_MEMBERS) then
         AutoBandWindowTools.RefreshActionButtons(true)
-    elseif AutoBandWindow.SelectedTab == AB_const.TABS_TEMPLATE then
+        return true
+    end
+    AutoBandWindowTools.RefreshRecruitAction()
+    if not visible then return false end
+    if AutoBandWindow.SelectedTab == AB_const.TABS_TEMPLATE or AutoBandWindow.SelectedTab == AB_const.TABS_PLACEMENT then
         AutoBandWindowTemplate.RefreshActionButtons(true)
     elseif AutoBandWindow.SelectedTab == AB_const.TABS_REALM then
         AutoBandWindowRealm.RefreshActionButtons(true)
@@ -250,7 +269,7 @@ function AutoBandWindow.OnLButtonUpTab()
     AutoBandWindow.SelectTab(WindowGetId(SystemData.ActiveWindow.name))
 end
 
--- Promotion safety popup ("Open Config") lands here.
+-- Promotion safety popup ("Open rules") lands here.
 function AutoBandWindow.ShowConfigTab()
     AutoBandWindow.SelectTab(AB_const.TABS_CONFIG)
 end
@@ -322,7 +341,7 @@ function AutoBandWindow.OnPageDefaults()
     if not tab then
         return
     end
-    if type(tab.module.BeforePageDefaults) == "function" then
+    if tab.module and type(tab.module.BeforePageDefaults) == "function" then
         tab.module.BeforePageDefaults()
     end
     AutoBand.reset_settings_page(tab.page)
@@ -331,6 +350,10 @@ end
 
 local PAGE_DEFAULTS_TIPS = {
     tools = "settings",
+    chat = "settings",
+    placement = "settings",
+    members = "settings",
+    recruitment = "message format",
     config = "settings",
     realm = "settings (not markgroups)",
 }
@@ -351,10 +374,14 @@ end
 
 -- Tabs and version: one short line each.
 local TAB_TIPS = {
-    templates = "Layouts, role caps and placement.",
-    tools = "Kick, search and organize.",
-    config = "Composition, auto-kick, social and chat.",
-    realm = "Realm stats, WB leaders, markgroups, rank data.",
+    tools = "Recruit players and organize groups.",
+    members = "Check members and set automatic removal rules.",
+    templates = "Set group slots, careers and role caps.",
+    config = "Set role, rank and priority rules.",
+    placement = "Choose how players are distributed across groups.",
+    recruitment = "Write and preview recruitment adverts.",
+    chat = "Set chat colours, prefix and whisper limits.",
+    realm = "Population, warband leaders, markgroups and rank data.",
 }
 
 function AutoBandWindow.OnTabMouseOver()

@@ -23,14 +23,25 @@ AutoBandWindowTemplate.role_limit_warning_flags = { tank = false, healer = false
 local C = AutoBandWindowCommon
 local P = AutoBandWindowTemplate.name
 local refreshing = false
+local career_slots = {}
+local careers_enabled = false
+
+local function slot_role(label)
+    local slot = career_slots[label]
+    return slot and slot.role or tostring(LabelGetText(label))
+end
+
+local function refresh_career_hint()
+    local hint = "Click a slot to cycle roles. Right-click to cycle back."
+    if careers_enabled then
+        hint = "Left-click for a role or right-click for a specific career."
+    end
+    C.label(P .. "CareerHint", hint, C.DIM)
+end
 local refresh_placement -- defined with the placement handlers below
 
--- Layout grid geometry (page coordinates; window y = page y + 134): four columns 138
--- wide from x 24, slots 120 wide centred in them (x 33 + 138n). Under the template
--- dropdown row: captions 74-98, six slots of 26 from 98, include checkboxes centred in
--- the 28 row from 254 (y 257), then 8 padding. The layout summary (RolesLabel) sits
--- right-aligned on the Warband Role Composition header row.
-AutoBandWindowTemplate.GRID = { x = 33, col = 138, caption_y = 74, first_row_y = 98, box_y = 257, row = 26, slot_w = 120, slot_h = 24 }
+-- Four centred columns. Row bands in the XML sit two units above each slot.
+AutoBandWindowTemplate.GRID = { x = 33, col = 138, caption_y = 90, first_row_y = 120, box_y = 302, row = 30, slot_w = 120, slot_h = 24 }
 
 -- Organizer focus (Aggregate spreads this role across groups), see AB_template.
 AutoBandWindowTemplate.focus_roles = {
@@ -124,6 +135,9 @@ local function template_hide_text_tooltip()
 end
 
 local template_control_tooltips = {
+    CareerCheckBox = "Mix roles and specific careers in the same group.",
+    CareerLabel = "Mix roles and specific careers in the same group.",
+    CareerHint = "Save the template and enable Auto enforce under Roles & ranks to reserve careers.",
     ComboBoxLabel = "Saved group layouts and role settings.",
     RolesHeader = "Role caps for the whole warband.",
     PlacementHeader = "How Organize places players into groups.",
@@ -143,8 +157,8 @@ local template_control_tooltips = {
     AlgoComboBox = "Spread evens roles out; Aggregate fills groups.",
     FocusLabel = "Keeps a role even across groups (Aggregate).",
     FocusComboBox = "Keeps a role even across groups (Aggregate).",
-    GuildGroupingCheckBox = "Groups members of your guild together where possible.",
-    GuildGroupingLabel = "Groups members of your guild together where possible.",
+    GuildGroupingCheckBox = "Groups members of your guild together when you organize, even as an assistant.",
+    GuildGroupingLabel = "Groups members of your guild together when you organize, even as an assistant.",
     DistanceLabel = "Distance used by right-click Organize.",
     DistanceEditBox = "Distance used by right-click Organize.",
     DistanceApplyButton = "Distance used by right-click Organize.",
@@ -279,7 +293,7 @@ local function template_count_current_layout_roles()
         if checkbox_name and role_group and ButtonGetPressedFlag(checkbox_name) then
             for pid = 1, AB_const.GROUP_SIZE do
                 local labelname = role_group[pid]
-                local role = labelname and tostring(LabelGetText(labelname)) or nil
+                local role = labelname and slot_role(labelname) or nil
                 if role == AB_const.TANK then
                     counts.tank = counts.tank + 1
                 elseif role == AB_const.HEALER then
@@ -357,11 +371,13 @@ end
 
 
 function AutoBandWindowTemplate.Initialize()
-    C.label(P .. "ComboBoxLabel", "Templates", C.HEADER)
-    C.label(P .. "RolesHeader", "Warband Role Composition", C.HEADER)
-    C.label(P .. "PlacementHeader", "Placement", C.HEADER)
-    C.label(P .. "OrganizeHeader", "Organize", C.HEADER)
-    C.label(P .. "DefaultLabel", "Default", C.TEXT)
+    C.label(P .. "ComboBoxLabel", "Group layout", C.HEADER)
+    C.label(P .. "CareerLabel", "Career slots", C.TEXT)
+    ButtonSetCheckButtonFlag(P .. "CareerCheckBox", true)
+    C.label(P .. "RolesHeader", "Role caps", C.HEADER)
+    C.label(P .. "PlacementHeader", "Role spread", C.HEADER)
+    C.label(P .. "OrganizeHeader", "Organize groups", C.HEADER)
+    C.label(P .. "DefaultLabel", "Use as default", C.TEXT)
     C.label(P .. "TanksLabel", "Tanks", C.TEXT)
     C.label(P .. "HealersLabel", "Healers", C.TEXT)
     C.label(P .. "DpsLabel", "DPS", C.TEXT)
@@ -373,14 +389,14 @@ function AutoBandWindowTemplate.Initialize()
     ButtonSetText(AutoBandWindowTemplate.savebutton_name, L"Save")
     ButtonSetText(AutoBandWindowTemplate.deletebutton_name, L"Delete")
     ButtonSetText(AutoBandWindowTemplate.applybutton_name, L"Apply")
-    ButtonSetText(AutoBandWindowTemplate.orgbutton_name, L"Organize WB")
-    ButtonSetText(AutoBandWindowTemplate.orgselectedbutton_name, L"Organize WB (template)")
+    ButtonSetText(AutoBandWindowTemplate.orgbutton_name, L"Organize with default")
+    ButtonSetText(AutoBandWindowTemplate.orgselectedbutton_name, L"Organize with selected")
     C.label(P .. "RightClickTemplateMenuLabel", "Templates in icon menu", C.TEXT)
     ButtonSetCheckButtonFlag(AutoBandWindowTemplate.rightclicktemplatecheckbox_name, true)
     AutoBandWindowTemplate.RefreshRightClickTemplateMenuState()
-    C.label(P .. "AlgoLabel", "Distribution Algorithm", C.TEXT)
+    C.label(P .. "AlgoLabel", "Distribution", C.TEXT)
     C.label(P .. "FocusLabel", "Spread role", C.TEXT)
-    C.label(P .. "GuildGroupingLabel", "Group guildies together", C.TEXT)
+    C.label(P .. "GuildGroupingLabel", "Group my guildmates together", C.TEXT)
     C.label(P .. "DistanceLabel", "Distance split (units)", C.TEXT)
     ButtonSetText(P .. "DistanceApplyButton", L"Apply")
     ButtonSetCheckButtonFlag(P .. "GuildGroupingCheckBox", true)
@@ -480,6 +496,11 @@ function AutoBandWindowTemplate.load_template(name)
 
     local temp = nil
     local is_special = AutoBandWindowTemplate.is_special_template(name)
+    local entry = AutoBand.saved.templates[name]
+    careers_enabled = not is_special and type(entry) == "table" and type(entry.settings) == "table"
+        and entry.settings.enforce_careers == true
+    C.check(P .. "CareerCheckBox", careers_enabled)
+    refresh_career_hint()
     ButtonSetDisabledFlag(AutoBandWindowTemplate.defaultcheckbox_name, is_special)
     if (is_special) then
         if (name == AB_const.CURRENT_WB) then
@@ -496,9 +517,7 @@ function AutoBandWindowTemplate.load_template(name)
         if type(AutoBand.apply_template_settings) == "function" then
             AutoBand.apply_template_settings(temp, { silent = true, template_name = name })
         end
-        if type(AutoBand.template_get_layout) == "function" then
-            temp = AutoBand.template_get_layout(temp)
-        end
+        temp = temp.layout or temp
         ButtonSetText(AutoBandWindowTemplate.deletebutton_name, L"Delete")
     end
 
@@ -506,11 +525,9 @@ function AutoBandWindowTemplate.load_template(name)
         for gid = 1, AB_const.MAX_WB_GROUPS do
             for pid = 1, AB_const.GROUP_SIZE do
                 local labelname = AutoBandWindowTemplate.group_roles[gid][pid]
-                if (temp[gid][pid] == nil) then
-                    AutoBandWindowTemplate.set_role_label(labelname, AB_const.LABEL_EMPTY)
-                else
-                    AutoBandWindowTemplate.set_role_label(labelname, temp[gid][pid].role)
-                end
+                local slot = temp[gid] and temp[gid][pid]
+                AutoBandWindowTemplate.set_role_label(labelname, slot and slot.role or AB_const.LABEL_EMPTY,
+                    slot and slot.careerLine)
             end
         end
     end
@@ -540,24 +557,38 @@ function AutoBandWindowTemplate.OnSelChangedComboBox()
     AutoBandWindowTemplate.load_template(AutoBandWindowTemplate.selected_combobox())
 end
 
+local function checked_layout(keep_disabled)
+    local layout = AutoBandWindowTemplate.get_template_from_labels(keep_disabled)
+    if careers_enabled then
+        local valid, reason = AB_careers.validate(layout, AutoBand.saved)
+        if not valid then
+            AB_util.print(reason)
+            return nil
+        end
+    end
+    return layout
+end
+
 -- Save the current editor layout together with the current settings preset.
 function AutoBandWindowTemplate.OnSaveTemplate()
     if (ButtonGetDisabledFlag(AutoBandWindowTemplate.savebutton_name)) then
         return
     end
 
-    -- mask up
+    if not checked_layout() then return end
     WindowSetShowing(AutoBandWindowTemplate.name .. "Mask", true)
 
     AutoBandWindowTemplateSave.ShowModal(
         -- this get called back if the user pressed OK and typed something
         function(name)
-            -- save in AutoBand.saved.templates
-            if type(AutoBand.build_template_snapshot) == "function" then
-                AutoBand.saved.templates[name] = AutoBand.build_template_snapshot(AutoBandWindowTemplate.get_template_from_labels())
-            else
-                AutoBand.saved.templates[name] = AutoBandWindowTemplate.get_template_from_labels()
-            end
+            -- Saving with enforcement off keeps the choices for later editing.
+            -- Apply and the organizer only receive careers when enabled.
+            local layout = checked_layout(true)
+            if not layout then return end
+            if name == AutoBand.template_active_key then AutoBand.cancel_career_commands() end
+            local snapshot = AutoBand.build_template_snapshot(layout)
+            snapshot.settings.enforce_careers = careers_enabled
+            AutoBand.saved.templates[name] = snapshot
             -- reset checkboxes
             for gid = 1, AB_const.MAX_WB_GROUPS do
                 ButtonSetPressedFlag(AutoBandWindowTemplate.group_checkbox[gid], true)
@@ -582,10 +613,12 @@ function AutoBandWindowTemplate.OnDeleteTemplate()
     local sel = AutoBandWindowTemplate.selected_combobox()
     if (AutoBandWindowTemplate.is_special_template(sel)) then
         -- we will refresh if it's <warband> or reset if it's <automatic>, in any case just reload them
-        -- Only reset the role composition counts if they are not already default.
+        -- The total can be 8/8/8 while the saved split is still 8/0.
         if not (AutoBand.saved.max_tanks == AB_const.DEFAULT_MAX_TANKS and
                 AutoBand.saved.max_healers == AB_const.DEFAULT_MAX_HEALERS and
-                AutoBand.saved.max_dps == AB_const.DEFAULT_MAX_DPS)
+                AutoBand.saved.max_dps == AB_const.DEFAULT_MAX_DPS and
+                AutoBand.saved.max_mdps == AB_const.DEFAULT_MAX_MDPS and
+                AutoBand.saved.max_rdps == AB_const.DEFAULT_MAX_RDPS)
         then
             AutoBand.cmd_resetroles({})
         end
@@ -627,7 +660,8 @@ function AutoBandWindowTemplate.OnApplyTemplate()
         AB_util.debug("Groups action unavailable: " .. tostring(reason))
         return
     end
-    AB_org.auto_organize(AutoBandWindowTemplate.get_template_from_labels())
+    local layout = checked_layout()
+    if layout then AB_org.auto_organize(layout) end
 end
 
 -- organize using normal /ab org behavior (default template path)
@@ -715,7 +749,14 @@ function AutoBandWindowTemplate.OnControlMouseOverEnd()
 end
 
 function AutoBandWindowTemplate.OnRoleSlotMouseOver()
-    template_show_text_tooltip("Click to change the role.")
+    local slot = career_slots[template_get_tooltip_window_name()]
+    if careers_enabled and slot then
+        template_show_text_tooltip(AB_careers.name(slot.careerLine) .. " (" .. slot.role .. "). Right-click to change.")
+    elseif careers_enabled then
+        template_show_text_tooltip("Click to change role. Right-click to pick a career.")
+    else
+        template_show_text_tooltip("Click to change the role.")
+    end
 end
 
 function AutoBandWindowTemplate.OnRoleSlotMouseOverEnd()
@@ -730,7 +771,7 @@ function AutoBandWindowTemplate.OnGroupCheckBoxMouseOverEnd()
     template_hide_text_tooltip()
 end
 
--- Grid captions ("#1".."#4", runtime windows ...ElemCaption<N>).
+-- Grid captions ("Group 1".."Group 4", runtime windows ...ElemCaption<N>).
 function AutoBandWindowTemplate.OnGroupCaptionMouseOver()
     local control = template_get_control_name_from_active_window() or ""
     local gid = string.match(control, "^ElemCaption(%d+)$")
@@ -740,16 +781,18 @@ function AutoBandWindowTemplate.OnGroupCaptionMouseOver()
 end
 
 -- create a template from labels
-function AutoBandWindowTemplate.get_template_from_labels()
+function AutoBandWindowTemplate.get_template_from_labels(keep_disabled)
     local temp = {}
     for gid = 1, AB_const.MAX_WB_GROUPS do
         temp[gid] = {}
         -- if the group checkbox is checked
         if (ButtonGetPressedFlag(AutoBandWindowTemplate.group_checkbox[gid])) then
             for pid = 1, AB_const.GROUP_SIZE do
-                local role = tostring(LabelGetText(AutoBandWindowTemplate.group_roles[gid][pid]))
-                if (role ~= AB_const.LABEL_EMPTY) then
-                    temp[gid][pid] = {["role"] = role}
+                local label = AutoBandWindowTemplate.group_roles[gid][pid]
+                local role = slot_role(label)
+                if role ~= AB_const.LABEL_EMPTY then
+                    local career = (careers_enabled or keep_disabled) and career_slots[label]
+                    temp[gid][pid] = { role = role, careerLine = career and career.careerLine or nil }
                 end
             end
         end
@@ -759,8 +802,13 @@ end
 
 
 -- sets role label name and color
-function AutoBandWindowTemplate.set_role_label(labelname, role)
-    LabelSetText(labelname , towstring(role))
+function AutoBandWindowTemplate.set_role_label(labelname, role, career)
+    career_slots[labelname] = nil
+    if career and AB_careers.supports_role(career, role) then
+        career_slots[labelname] = { role = role, careerLine = career }
+    end
+    local text = careers_enabled and career_slots[labelname] and AB_careers.short_name(career) or role
+    LabelSetText(labelname, towstring(text))
     local color = AB_const.LABEL_ROLE_COLORS[role]
     LabelSetTextColor(labelname, color[1], color[2], color[3])
 end
@@ -833,16 +881,59 @@ function AutoBandWindowTemplate.role_label_left_clicked()
     AutoBandWindowTemplate.rotate_role_label(-1)
 end
 
--- fired whenever a role label is right clicked
+function AutoBandWindowTemplate.OnCareerCheckBox()
+    careers_enabled = ButtonGetPressedFlag(P .. "CareerCheckBox") == true
+    if not careers_enabled then AutoBand.cancel_career_commands() end
+    AutoBand.career_enforcement_paused = not careers_enabled
+    for label, slot in pairs(career_slots) do
+        LabelSetText(label, towstring(careers_enabled and AB_careers.short_name(slot.careerLine) or slot.role))
+    end
+    refresh_career_hint()
+    AutoBandWindowTemplate.mark_modified({ enable_apply = true })
+end
+
+function AutoBandWindowTemplate.OnClickCareerLabel()
+    C.label_toggle(P .. "CareerCheckBox", AutoBandWindowTemplate.OnCareerCheckBox)
+end
+
 function AutoBandWindowTemplate.role_label_right_clicked()
-    AutoBandWindowTemplate.rotate_role_label(1)
+    if not careers_enabled then
+        AutoBandWindowTemplate.rotate_role_label(1)
+        return
+    end
+    local label = SystemData.ActiveWindow.name
+    local role = slot_role(label)
+    local menu = EA_Window_ContextMenu
+    local menu_id = menu.CONTEXT_MENU_1
+    local choices = {}
+    for id, faction in pairs(AB_const.CAREERLINE_FACTIONMAP) do
+        if faction == AutoBand.faction and (role == AB_const.LABEL_EMPTY or AB_careers.supports_role(id, role)) then
+            choices[#choices + 1] = id
+        end
+    end
+    table.sort(choices, function(a, b) return AB_careers.name(a) < AB_careers.name(b) end)
+    local function choose(id)
+        if not careers_enabled then return end
+        local chosen_role = role == AB_const.LABEL_EMPTY and id and AB_const.CAREERLINE_MAP[id] or role
+        AutoBandWindowTemplate.set_role_label(label, chosen_role, id)
+        AutoBandWindowTemplate.mark_modified({ enable_apply = true })
+        AutoBandWindowTemplate.refresh_role_limits()
+    end
+    template_hide_text_tooltip()
+    menu.CreateContextMenu(label, menu_id, L"Career slot")
+    menu.AddMenuItem(L"Any career", function() choose(nil) end, false, true, menu_id)
+    for _, id in ipairs(choices) do
+        local career = id
+        menu.AddMenuItem(towstring(AB_careers.name(career)), function() choose(career) end, false, true, menu_id)
+    end
+    menu.Finalize(menu_id)
 end
 
 -- rotate label by "inc"
 function AutoBandWindowTemplate.rotate_role_label(inc)
     local labelname = SystemData.ActiveWindow.name
     AB_util.debug(labelname)
-    local role = tostring(LabelGetText(labelname))
+    local role = slot_role(labelname)
     local c = AB_const.LABEL_ROLE_CATEGORIES[role] + inc
     if (c <= 0) then
         c = #AB_const.LABEL_ROLE_CATEGORIES_REV
@@ -867,12 +958,13 @@ function AutoBandWindowTemplate.create_role_labels()
         local xoff = g.x + (gid - 1) * g.col
         -- centred in the same 120-wide box as the slots and include checkboxes
         local capname = AutoBandWindowTemplate.create_element_tl_tl("AutoBandWindowTemplateGroupCaption", "Caption" .. gid, AutoBandWindowTemplate.name, xoff, g.caption_y, g.slot_w, 24)
-        LabelSetText(capname, towstring("#" .. gid))
+        LabelSetText(capname, towstring("Group " .. gid))
+        C.color(capname, C.HEADER)
         WindowRegisterCoreEventHandler(capname, "OnMouseOver", "AutoBandWindowTemplate.OnGroupCaptionMouseOver")
         WindowRegisterCoreEventHandler(capname, "OnMouseOverEnd", "AutoBandWindowTemplate.OnRoleSlotMouseOverEnd")
         for pid = 1, AB_const.GROUP_SIZE do
             local yoff = g.first_row_y + (pid - 1) * g.row
-            local labelname = AutoBandWindowTemplate.create_element_tl_tl("EA_Label_DefaultText", "Role" .. gid .. pid, AutoBandWindowTemplate.name, xoff, yoff, g.slot_w, g.slot_h)
+            local labelname = AutoBandWindowTemplate.create_element_tl_tl("AutoBandWindowTemplateGroupCaption", "Role" .. gid .. pid, AutoBandWindowTemplate.name, xoff, yoff, g.slot_w, g.slot_h)
             AutoBandWindowTemplate.set_role_label(labelname, AB_const.LABEL_EMPTY)
             WindowRegisterCoreEventHandler(labelname, "OnLButtonUp", "AutoBandWindowTemplate.role_label_left_clicked")
             WindowRegisterCoreEventHandler(labelname, "OnRButtonUp", "AutoBandWindowTemplate.role_label_right_clicked")
@@ -992,7 +1084,7 @@ refresh_placement = function(opts)
     local aggregate = AutoBand.saved.org_algo_mode == AB_const.MODE_AGGREGATE
     ComboBoxSetDisabledFlag(P .. "FocusComboBox", not aggregate)
     local rgb = aggregate and C.TEXT or C.DIM
-    LabelSetTextColor(P .. "FocusLabel", rgb[1], rgb[2], rgb[3])
+    C.color(P .. "FocusLabel", rgb)
     refreshing = false
     C.check(P .. "GuildGroupingCheckBox", AutoBand.saved.guild_grouping_enabled == true)
     if opts and opts.distance_changed then
@@ -1052,7 +1144,15 @@ function AutoBandWindowTemplate.OnDistanceEscape()
     refresh_placement({ distance_changed = true })
 end
 
+function AutoBandWindowTemplate.RefreshPlacement(opts)
+    C.check(P .. "MapIconCheckBox", AutoBand.saved.displayicon == true)
+    AutoBandWindowTemplate.RefreshRightClickTemplateMenuState()
+    AutoBandWindowTemplate.RefreshActionButtons()
+    refresh_placement(opts)
+end
+
 function AutoBandWindowTemplate.Refresh(opts)
+    refresh_career_hint()
     opts = opts or {}
     C.check(AutoBandWindowTemplate.defaultcheckbox_name, AutoBandWindowTemplate.selected_combobox() == AutoBand.saved.default_template)
     AutoBandWindowTemplate.RefreshRightClickTemplateMenuState()

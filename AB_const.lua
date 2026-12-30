@@ -2,7 +2,21 @@
 -- The constants
 
 AB_const = {}
-AB_const.VERSION = "0.9.84"
+AB_const.VERSION = "0.9.90"
+
+-- Store the key, independent of the dropdown order or label.
+AB_const.UI_THEMES = {
+    { key = "iron", label = "Blood & Iron" },
+    { key = "wildwood", label = "Wildwood" },
+    { key = "moonrise", label = "Moonrise" },
+}
+
+function AB_const.theme_index(key)
+    for i, theme in ipairs(AB_const.UI_THEMES) do
+        if theme.key == key then return i end
+    end
+    return 1
+end
 
 AB_const.DEFAULT_PREFIX_TEXT = "AutoBand"
 AB_const.MAX_PREFIX_LENGTH = 20
@@ -98,10 +112,6 @@ AB_const.PM_LIMIT_SECONDS = 60
 AB_const.PM_LIMIT_MAX_SECONDS = 3600
 AB_const.PM_LIMIT_MINUTES = 5
 AB_const.DEFAULT_CMD_TICKS = 1
--- Longest queued chat command (e.g. "/wb <prefix markup> text") a too-far warning line
--- may be before it splits. Live 2026-10-30: /wb lines of 499 characters arrive intact;
--- 450 keeps a margin below that.
-AB_const.CHAT_LINE_MAX_LEN = 450
 AB_const.AUTOKICK = false
 AB_const.AUTOKICKTOOFAR = false
 AB_const.AUTOKICK_WE_WH = false
@@ -496,13 +506,17 @@ AB_const.TABS_TEMPLATE = 1
 AB_const.TABS_TOOLS = 2
 AB_const.TABS_CONFIG = 3
 AB_const.TABS_REALM = 4
+AB_const.TABS_MEMBERS = 5
+AB_const.TABS_PLACEMENT = 6
+AB_const.TABS_CHAT = 7
+AB_const.TABS_RECRUITMENT = 8
 
 AB_const.LABEL_EMPTY = "---"
 AB_const.LABEL_ROLE_COLORS = {
-    [AB_const.HEALER]     = { 0, 210, 0 },
-    [AB_const.TANK]       = { 0, 0, 210 },
-    [AB_const.MDPS]       = { 210, 0, 0 },
-    [AB_const.RDPS]       = { 210, 0, 210 },
+    [AB_const.HEALER]     = { 138, 220, 147 },
+    [AB_const.TANK]       = { 133, 188, 240 },
+    [AB_const.MDPS]       = { 255, 136, 104 },
+    [AB_const.RDPS]       = { 223, 165, 235 },
     [AB_const.LABEL_EMPTY]= { 210, 210, 210 }
 }
 AB_const.LABEL_ROLE_CATEGORIES = {

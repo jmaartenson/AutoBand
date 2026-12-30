@@ -6,13 +6,13 @@ AutoBandWindowCommon = {}
 
 local C = AutoBandWindowCommon
 
-C.TEXT = { 225, 225, 225 }
-C.DIM = { 150, 150, 150 }
-C.HEADER = { 255, 204, 102 }
+C.TEXT = { 236, 226, 209 }
+C.DIM = { 175, 161, 145 }
+C.HEADER = { 255, 213, 147 }
 C.WARN = { 255, 190, 90 }
 C.ALERT = { 255, 96, 96 }
-C.LINK = { 140, 190, 255 }
-C.LINK_HOVER = { 190, 220, 255 }
+C.LINK = { 234, 162, 103 }
+C.LINK_HOVER = { 255, 226, 159 }
 
 
 local function tooltip_window_name()
@@ -48,7 +48,7 @@ local function set_tooltip_font(font)
     LabelSetFont("DefaultTooltipRow1Col3Text", font, spacing)
 end
 
-function C.show_tooltip(text)
+function C.show_tooltip(text, anchor)
     if type(Tooltips) ~= "table" or type(Tooltips.CreateTextOnlyTooltip) ~= "function" then
         return
     end
@@ -70,7 +70,7 @@ function C.show_tooltip(text)
         Tooltips.CreateTextOnlyTooltip(window_name, text)
     end
     if type(Tooltips.AnchorTooltip) == "function" then
-        Tooltips.AnchorTooltip(Tooltips.ANCHOR_WINDOW_TOP)
+        Tooltips.AnchorTooltip(anchor or Tooltips.ANCHOR_WINDOW_TOP)
     end
 end
 
@@ -86,10 +86,30 @@ function C.hide_tooltip()
     Tooltips.DestroyTooltip(window_name)
 end
 
+-- Keep the colour reference, never a copy of the label text. A theme can
+-- then repaint existing labels without rebuilding pages or touching edits.
+local themed_labels = {}
+local uses_palette = { [C.TEXT]=true, [C.DIM]=true, [C.HEADER]=true, [C.LINK]=true, [C.LINK_HOVER]=true }
+function C.color(name, rgb)
+    themed_labels[name] = uses_palette[rgb] and rgb or nil
+    LabelSetTextColor(name, rgb[1], rgb[2], rgb[3])
+end
+
+function C.apply_palette(palette)
+    -- Some pages cache C.LINK and C.DIM locally at load time.
+    for key, rgb in pairs(palette) do
+        local target = C[key]
+        target[1], target[2], target[3] = rgb[1], rgb[2], rgb[3]
+    end
+    for name, rgb in pairs(themed_labels) do
+        if DoesWindowExist(name) then LabelSetTextColor(name, rgb[1], rgb[2], rgb[3]) end
+    end
+end
+
 function C.label(name, text, rgb)
     LabelSetText(name, towstring(text or ""))
     if rgb then
-        LabelSetTextColor(name, rgb[1], rgb[2], rgb[3])
+        C.color(name, rgb)
     end
 end
 
@@ -101,7 +121,7 @@ end
 
 function C.set_info_link_hover(name, hovered)
     local rgb = hovered and C.LINK_HOVER or C.LINK
-    LabelSetTextColor(name, rgb[1], rgb[2], rgb[3])
+    C.color(name, rgb)
 end
 
 -- Hover previews use at most five cached rows. Larger lists keep their short hint.
@@ -245,7 +265,7 @@ end
 function C.enable_check(checkbox, label, enabled)
     ButtonSetDisabledFlag(checkbox, enabled ~= true)
     local rgb = enabled and C.TEXT or C.DIM
-    LabelSetTextColor(label, rgb[1], rgb[2], rgb[3])
+    C.color(label, rgb)
 end
 
 function C.init_checks(prefix, names)

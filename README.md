@@ -10,9 +10,21 @@ The addon packages do not include external scripts.
 
 ## Use
 
-Click the AutoBand icon to open the settings window. Use `/ab help` for commands. More settings that were previously available only through slash commands are now in the window.
+Click the AutoBand icon and open **Warband**. Choose which channels your recruitment messages should go to and click **Search now**.
 
-If AutoBand's tells trigger mutes, enable Block AutoBand PMs or use `/ab nopm on`. `/ab nopm off` allows them again.
+Use **Theme** in the header to switch between Blood & Iron (the default look), Wildwood and Moonrise.
+
+The Recruit icon lets you advertise with one click. You can turn it off on the **Warband** tab.
+
+Click **Arrivals** on the **Warband** tab to change the arrival order. For example, if someone disconnects and rejoins, you can give them their old spot back.
+
+In **Recruitment**, choose a preset or write your own recruitment message. Hover over any tag to see what it does.
+You can preview your message at the bottom of the page.
+
+In **Templates**, tick **Career slots** and right-click a slot to reserve it for a specific career.
+You can mix roles and careers in the same warband.
+
+If AutoBand's tells trigger mutes, enable Block PMs or use `/ab nopm on`. `/ab nopm off` allows them again.
 
 ## Optional realm-rank data
 

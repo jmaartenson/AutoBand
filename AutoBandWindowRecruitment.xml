@@ -1,0 +1,260 @@
+<Interface xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <Scripts>
+        <Script file="AutoBandWindowRecruitment.lua" />
+    </Scripts>
+    <Windows>
+        <Label name="AutoBandRecruitmentTag" inherits="EA_Label_DefaultText" font="font_clear_small"
+            textalign="leftcenter" wordwrap="false" handleinput="true">
+            <Size><AbsPoint x="84" y="21" /></Size>
+        </Label>
+        <Window name="AutoBandWindowRecruitment" layer="secondary" movable="false">
+            <Anchors>
+                <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow" />
+                <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandTabsWindow" />
+            </Anchors>
+            <EventHandlers>
+                <EventHandler event="OnInitialize" function="AutoBandWindowRecruitment.Initialize" />
+            </EventHandlers>
+            <Windows>
+                <Window name="$parentFormatFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                    <Size><AbsPoint x="576" y="352" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="12" y="4" />
+                        </Anchor>
+                    </Anchors>
+                </Window>
+                <Label name="$parentFormatHeader" inherits="EA_Label_DefaultText" handleinput="true" textalign="left" wordwrap="false">
+                    <Size><AbsPoint x="300" y="24" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="24" y="12" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Label name="$parentCurrentLabel" inherits="EA_Label_DefaultText" font="font_clear_small" handleinput="true" textalign="right" wordwrap="false">
+                    <Size><AbsPoint x="248" y="20" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="328" y="14" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Label name="$parentStyleLabel" inherits="EA_Label_DefaultText" handleinput="true" textalign="left" wordwrap="false">
+                    <Size><AbsPoint x="72" y="26" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="24" y="58" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <ComboBox name="$parentStyleComboBox" inherits="EA_ComboBox_DefaultResizable" handleinput="true">
+                    <Size><AbsPoint x="250" y="29" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="102" y="53" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnSelChanged" function="AutoBandWindowRecruitment.OnStyleChanged" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </ComboBox>
+                <Button name="$parentUseExampleButton" inherits="EA_Button_DefaultResizeable" handleinput="true">
+                    <Size><AbsPoint x="204" y="39" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="372" y="48" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnExample" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Button>
+                <Label name="$parentFormatLabel" inherits="EA_Label_DefaultText" font="font_clear_small_bold" handleinput="true" textalign="left" wordwrap="false">
+                    <Size><AbsPoint x="118" y="21" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="24" y="197" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <EditBox name="$parentFormatEditBox" inherits="EA_EditBox_DefaultFrame_Multiline" font="font_clear_small" scrolling="vert" linecount="5" handleinput="true" maxchars="240" taborder="1">
+                    <Size><AbsPoint x="552" y="94" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="24" y="96" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnKeyEnter" function="AutoBandWindowRecruitment.OnApply" />
+                        <EventHandler event="OnKeyEscape" function="AutoBandWindowRecruitment.OnRevert" />
+                        <EventHandler event="OnTextChanged" function="AutoBandWindowRecruitment.OnTextChanged" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </EditBox>
+                <Label name="$parentPipeHintLabel" inherits="EA_Label_DefaultText" handleinput="true" font="font_clear_small" textalign="left" wordwrap="false">
+                    <Size><AbsPoint x="428" y="21" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="148" y="197" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Label name="$parentPipeLabel" inherits="EA_Label_DefaultText" handleinput="true" font="font_clear_small" textalign="leftcenter" wordwrap="false">
+                    <Size><AbsPoint x="64" y="21" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="444" y="272" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnSeparator" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Label name="$parentCountLabel" inherits="EA_Label_DefaultText" font="font_clear_small" handleinput="true" textalign="right" wordwrap="false">
+                    <Size><AbsPoint x="64" y="21" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="512" y="272" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Label name="$parentStatusLabel" inherits="EA_Label_DefaultText" handleinput="true" font="font_clear_small" textalign="leftcenter" wordwrap="true">
+                    <Size><AbsPoint x="263" y="44" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="24" y="304" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Button name="$parentRevertButton" inherits="EA_Button_DefaultResizeable" handleinput="true">
+                    <Size><AbsPoint x="130" y="39" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="296" y="305" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnRevert" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Button>
+                <Button name="$parentApplyButton" inherits="EA_Button_DefaultResizeable" handleinput="true">
+                    <Size><AbsPoint x="136" y="39" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="440" y="305" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnApply" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Button>
+                <Window name="$parentPreviewFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                    <Size><AbsPoint x="576" y="160" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="12" y="368" />
+                        </Anchor>
+                    </Anchors>
+                </Window>
+                <Label name="$parentRegionLabel" inherits="EA_Label_DefaultText" font="font_clear_small" handleinput="true" textalign="center" wordwrap="false">
+                    <Size><AbsPoint x="65" y="26" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="24" y="373" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnChannel" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <FullResizeImage name="$parentRegionRule" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false">
+                    <Size><AbsPoint x="65" y="2" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="24" y="402" /></Anchor></Anchors>
+                    <TintColor r="232" g="180" b="104" />
+                </FullResizeImage>
+                <Label name="$parentLfgLabel" inherits="EA_Label_DefaultText" font="font_clear_small" handleinput="true" textalign="center" wordwrap="false">
+                    <Size><AbsPoint x="80" y="26" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="96" y="373" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnChannel" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <FullResizeImage name="$parentLfgRule" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false">
+                    <Size><AbsPoint x="80" y="2" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="96" y="402" /></Anchor></Anchors>
+                    <TintColor r="232" g="180" b="104" />
+                </FullResizeImage>
+                <Label name="$parentPreviewHeader" inherits="EA_Label_DefaultText" font="font_clear_small" handleinput="true" textalign="center" wordwrap="false">
+                    <Size><AbsPoint x="324" y="24" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="219" y="376" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+                <Button name="$parentPreviousButton" inherits="EA_Button_DefaultLeftArrow" handleinput="true">
+                    <Size><AbsPoint x="26" y="26" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="184" y="373" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnCycle" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Button>
+                <Button name="$parentNextButton" inherits="EA_Button_DefaultRightArrow" handleinput="true">
+                    <Size><AbsPoint x="26" y="26" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="550" y="373" /></Anchor></Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="AutoBandWindowRecruitment.OnCycle" />
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Button>
+                <Label name="$parentPreviewLabel" inherits="EA_Label_DefaultText" handleinput="true" font="font_clear_medium" textalign="left" wordwrap="true">
+                    <Size><AbsPoint x="552" y="92" /></Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                            <AbsPoint x="24" y="428" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnMouseOver" function="AutoBandWindowRecruitment.OnMouseOver" />
+                        <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                    </EventHandlers>
+                </Label>
+            </Windows>
+        </Window>
+    </Windows>
+</Interface>

@@ -15,7 +15,7 @@ local function build_summary_text(details)
     local count = tonumber(details.player_count) or 0
     local size = count > 0 and (tostring(count) .. "-player ") or ""
     return "You got promoted to WB leader in an existing " .. size .. "warband.\n"
-        .. "To turn a setting back on, use its command or Open Config."
+        .. "Use Open rules or the commands below to turn settings back on."
 end
 
 local function build_details_text(details)
@@ -49,7 +49,7 @@ end
 function AutoBandWindowLeaderPromotionPopup.Initialize()
     LabelSetText(AutoBandWindowLeaderPromotionPopup.box_name .. "TitleBarText", L"AutoBand Promotion Safety")
     ButtonSetText(AutoBandWindowLeaderPromotionPopup.box_name .. "CloseButton", L"Close")
-    ButtonSetText(AutoBandWindowLeaderPromotionPopup.box_name .. "OpenConfigButton", L"Open Config")
+    ButtonSetText(AutoBandWindowLeaderPromotionPopup.box_name .. "OpenConfigButton", L"Open rules")
     AutoBandWindowLeaderPromotionPopup.Refresh()
 end
 

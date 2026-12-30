@@ -12,187 +12,214 @@
 
 <Windows>
     <Window name="AutoBandWindow" inherits="EA_Window_Default" movable="true" layer="secondary" savesettings="false">
-        <!-- 600 wide; height is set per tab (AutoBandWindow.PAGE_HEIGHTS) keeping the top edge.
-             Title 0-32, tabs 32-67, global strip 68-116 (controls centred, stock separator
-             line on its bottom edge), page area 134 to height-78 (content from y 138, 6 clear
-             above the footer), 72-high stock footer bar from height-72 with 39-high buttons
-             from height-51 to height-12 and footer text centred on them. -->
-        <Size>
-            <AbsPoint x="600" y="997" />
-        </Size>
-        <Anchors>
-            <Anchor point="center" relativePoint="center" />
-        </Anchors>
-
+        <Size><AbsPoint x="780" y="698" /></Size>
+        <Anchors><Anchor point="center" relativePoint="center" /></Anchors>
         <EventHandlers>
             <EventHandler event="OnInitialize" function="AutoBandWindow.Initialize" />
+            <EventHandler event="OnHidden" function="AutoBandWindowArrivals.Close" />
         </EventHandlers>
-
         <Windows>
-            <!-- Title Bar, Close button, and Corner Image -->
-            <Window name="$parentTitleBar" inherits="EA_TitleBar_Default" />
+            <FullResizeImage name="$parentPageBacking" inherits="EA_FullResizeImage_TintableSolidBackground" layer="background" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" />
+                    <Anchor point="bottomright" relativePoint="bottomright" />
+                </Anchors>
+                <TintColor r="14" g="11" b="10" />
+            </FullResizeImage>
+            <FullResizeImage name="$parentRim" inherits="EA_FullResizeImage_DefaultFrame" layer="background" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" />
+                    <Anchor point="bottomright" relativePoint="bottomright" />
+                </Anchors>
+            </FullResizeImage>
+            <Window name="$parentTitleBar" handleinput="false">
+                <Size><AbsPoint x="764" y="80" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="8" y="6" /></Anchor></Anchors>
+                <Windows>
+                    <DynamicImage name="$parentSky" texture="AutoBandHeraldry" slice="AutoBandSky" handleinput="false" layer="background">
+                        <Size><AbsPoint x="764" y="80" /></Size>
+                        <Anchors><Anchor point="topleft" relativePoint="topleft" /></Anchors>
+                    </DynamicImage>
+                    <DynamicImage name="$parentWildwood" texture="AutoBandWildwood" slice="WildwoodSky" show="false" handleinput="false" layer="background">
+                        <Size><AbsPoint x="764" y="80" /></Size>
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"></Anchor></Anchors>
+                    </DynamicImage>
+                    <DynamicImage name="$parentMoonrise" texture="AutoBandMoonrise" slice="MoonriseSky" show="false" handleinput="false" layer="background">
+                        <Size><AbsPoint x="764" y="80" /></Size>
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"></Anchor></Anchors>
+                    </DynamicImage>
+                    <DynamicImage name="$parentCrest" texture="AutoBandHeraldry" slice="AutoBandCrest" handleinput="false">
+                        <Size><AbsPoint x="62" y="62" /></Size>
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="288" y="9" /></Anchor></Anchors>
+                    </DynamicImage>
+                    <Label name="$parentText" font="font_default_war_heading" textalign="leftcenter" handleinput="false" layer="overlay" wordwrap="false">
+                        <Size><AbsPoint x="124" y="44" /></Size>
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="364" y="18" /></Anchor></Anchors>
+                        <Color r="255" g="230" b="176" />
+                    </Label>
+                </Windows>
+            </Window>
             <Button name="$parentClose" inherits="EA_Button_DefaultWindowClose">
                 <EventHandlers>
                     <EventHandler event="OnLButtonUp" function="AutoBandWindow.Hide" />
                 </EventHandlers>
             </Button>
-            <Label name="$parentWarbandDisabledLabel" inherits="EA_Label_DefaultText" font="font_clear_small" textalign="right" wordwrap="false" handleinput="true" mouseovertext="false" layer="overlay">
-                <Size>
-                    <AbsPoint x="90" y="20" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parentTitleBar">
-                        <AbsPoint x="-38" y="7" />
-                    </Anchor>
-                </Anchors>
-                <Color r="255" g="128" b="64" />
+            <Label name="$parentThemeLabel" inherits="EA_Label_DefaultText_Small" font="font_clear_small_bold" textalign="leftcenter" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="68" y="21" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="28" y="16" /></Anchor></Anchors>
                 <EventHandlers>
-                    <EventHandler event="OnMouseOver" function="AutoBandWindow.OnWarbandDisabledMouseOver" />
-                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnWarbandDisabledMouseOverEnd" />
-                    <EventHandler event="OnRButtonUp" function="AutoBandWindow.OnWarbandDisabledRightClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTheme.OnHover" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
                 </EventHandlers>
             </Label>
-
-            <!-- Main Window Background -->
-            <Window name="$parentBackground" inherits="EA_Window_DefaultBackgroundFrame" handleinput="true" popable="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" >
-                        <AbsPoint x="0" y="32" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" />
-                </Anchors>
-            </Window>
-
-            <!-- Dark backing behind the strip and pages so world text does not show through -->
-            <FullResizeImage name="$parentPageBacking" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background" alpha="0.8">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="8" y="67" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="$parent">
-                        <AbsPoint x="-8" y="-72" />
-                    </Anchor>
-                </Anchors>
-                <TintColor r="0" g="0" b="0" />
+            <ComboBox name="$parentThemeComboBox" inherits="EA_ComboBox_DefaultResizable" handleinput="true">
+                <Size><AbsPoint x="250" y="29" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="24" y="39" /></Anchor></Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnSelChanged" function="AutoBandWindowTheme.OnChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTheme.OnHover" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                </EventHandlers>
+            </ComboBox>
+            <DynamicImage name="$parentIron" texture="AutoBandHeraldry" slice="AutoBandIron" handleinput="false" layer="background">
+                <Size><AbsPoint x="576" y="524" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="192" y="96" /></Anchor></Anchors>
+            </DynamicImage>
+            <FullResizeImage name="$parentGlobalStripBacking" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                <Size><AbsPoint x="168" y="524" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="96" /></Anchor></Anchors>
+                <TintColor r="34" g="26" b="22" />
             </FullResizeImage>
-            <FullResizeImage name="$parentGlobalStripBacking" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background" alpha="0.8">
-                <Size>
-                    <AbsPoint x="580" y="48" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="10" y="68" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="-10" y="68" />
-                    </Anchor>
-                </Anchors>
-                <TintColor r="0" g="0" b="0" />
+            <DynamicImage name="$parentWildwoodField" texture="AutoBandWildwood" slice="WildwoodField" show="false" handleinput="false" layer="background">
+                <Size><AbsPoint x="576" y="524" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="192" y="96" /></Anchor></Anchors>
+            </DynamicImage>
+            <DynamicImage name="$parentMoonriseField" texture="AutoBandMoonrise" slice="MoonriseField" show="false" handleinput="false" layer="background">
+                <Size><AbsPoint x="576" y="524" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="192" y="96" /></Anchor></Anchors>
+            </DynamicImage>
+            <DynamicImage name="$parentWildwoodSidebar" texture="AutoBandWildwood" slice="WildwoodSidebar" show="false" handleinput="false" layer="background">
+                <Size><AbsPoint x="168" y="524" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="96" /></Anchor></Anchors>
+            </DynamicImage>
+            <DynamicImage name="$parentMoonriseSidebar" texture="AutoBandMoonrise" slice="MoonriseSidebar" show="false" handleinput="false" layer="background">
+                <Size><AbsPoint x="168" y="524" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="96" /></Anchor></Anchors>
+            </DynamicImage>
+            <FullResizeImage name="$parentMembersDivider" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                <Size><AbsPoint x="144" y="1" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="24" y="240" /></Anchor></Anchors>
+                <TintColor r="112" g="83" b="55" />
             </FullResizeImage>
-
-            <!-- Tabs: original Templates | Tools | Config, plus Realm; ids match AB_const.TABS_* -->
+            <FullResizeImage name="$parentPlacementDivider" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                <Size><AbsPoint x="144" y="1" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="24" y="390" /></Anchor></Anchors>
+                <TintColor r="112" g="83" b="55" />
+            </FullResizeImage>
+            <FullResizeImage name="$parentGlobalStripSeparator" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                <Size><AbsPoint x="168" y="1" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="520" /></Anchor></Anchors>
+                <TintColor r="112" g="83" b="55" />
+            </FullResizeImage>
             <Window name="$parentTabs">
-                <Size>
-                    <AbsPoint x="600" y="35" />
-                </Size>
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="32" />
-                    </Anchor>
-                </Anchors>
+                <Size><AbsPoint x="168" y="400" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="96" /></Anchor></Anchors>
                 <Windows>
-                    <Window name="$parentSeparatorLeft" inherits="EA_Window_TabSeparatorLeftSide" layer="background" popable="false">
-                        <Anchors>
-                            <Anchor point="bottomleft" relativePoint="bottomleft">
-                                <AbsPoint x="0" y="-6" />
-                            </Anchor>
-                            <Anchor point="bottomleft" relativePoint="topright" relativeTo="$parentTemplate">
-                                <AbsPoint x="0" y="-6" />
-                            </Anchor>
-                        </Anchors>
+                    <Window name="$parentToolsActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="0" /></Anchor></Anchors>
                     </Window>
-                    <Button name="$parentTemplate" inherits="EA_Button_Tab" id="1">
-                        <Size>
-                            <AbsPoint x="135" y="35" />
-                        </Size>
-                        <TextOffset x="0" y="5" />
-                        <Anchors>
-                            <Anchor point="topleft" relativePoint="topleft">
-                                <AbsPoint x="30" y="0" />
-                            </Anchor>
-                        </Anchors>
+                    <Button name="$parentTools" inherits="AutoBandNav" id="2">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="0" /></Anchor></Anchors>
                         <EventHandlers>
                             <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
                             <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
                             <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
                         </EventHandlers>
                     </Button>
-                    <Button name="$parentTools" inherits="EA_Button_Tab" id="2">
-                        <Size>
-                            <AbsPoint x="135" y="35" />
-                        </Size>
-                        <TextOffset x="0" y="5" />
-                        <Anchors>
-                            <Anchor point="topleft" relativePoint="topleft">
-                                <AbsPoint x="165" y="0" />
-                            </Anchor>
-                        </Anchors>
-                        <EventHandlers>
-                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
-                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
-                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
-                        </EventHandlers>
-                    </Button>
-                    <Button name="$parentConfig" inherits="EA_Button_Tab" id="3">
-                        <Size>
-                            <AbsPoint x="135" y="35" />
-                        </Size>
-                        <TextOffset x="0" y="5" />
-                        <Anchors>
-                            <Anchor point="topleft" relativePoint="topleft">
-                                <AbsPoint x="300" y="0" />
-                            </Anchor>
-                        </Anchors>
-                        <EventHandlers>
-                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
-                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
-                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
-                        </EventHandlers>
-                    </Button>
-                    <Button name="$parentRealm" inherits="EA_Button_Tab" id="4">
-                        <Size>
-                            <AbsPoint x="135" y="35" />
-                        </Size>
-                        <TextOffset x="0" y="5" />
-                        <Anchors>
-                            <Anchor point="topleft" relativePoint="topleft">
-                                <AbsPoint x="435" y="0" />
-                            </Anchor>
-                        </Anchors>
-                        <EventHandlers>
-                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
-                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
-                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
-                        </EventHandlers>
-                    </Button>
-                    <Window name="$parentSeparatorRight" inherits="EA_Window_TabSeparatorRightSide" layer="background" popable="false">
-                        <Anchors>
-                            <Anchor point="bottomright" relativePoint="topleft" relativeTo="$parentRealm">
-                                <AbsPoint x="0" y="-6" />
-                            </Anchor>
-                            <Anchor point="bottomright" relativePoint="bottomright">
-                                <AbsPoint x="0" y="-6" />
-                            </Anchor>
-                        </Anchors>
+                    <Window name="$parentRecruitmentActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="46" /></Anchor></Anchors>
                     </Window>
+                    <Button name="$parentRecruitment" inherits="AutoBandNav" id="8">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="46" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
+                    <Window name="$parentMembersActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="92" /></Anchor></Anchors>
+                    </Window>
+                    <Button name="$parentMembers" inherits="AutoBandNav" id="5">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="92" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
+                    <Window name="$parentTemplateActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="150" /></Anchor></Anchors>
+                    </Window>
+                    <Button name="$parentTemplate" inherits="AutoBandNav" id="1">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="150" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
+                    <Window name="$parentConfigActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="196" /></Anchor></Anchors>
+                    </Window>
+                    <Button name="$parentConfig" inherits="AutoBandNav" id="3">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="196" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
+                    <Window name="$parentPlacementActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="242" /></Anchor></Anchors>
+                    </Window>
+                    <Button name="$parentPlacement" inherits="AutoBandNav" id="6">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="242" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
+                    <Window name="$parentChatActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="300" /></Anchor></Anchors>
+                    </Window>
+                    <Button name="$parentChat" inherits="AutoBandNav" id="7">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="300" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
+                    <Window name="$parentRealmActive" inherits="AutoBandActiveTab" handleinput="false" layer="background" show="false">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="346" /></Anchor></Anchors>
+                    </Window>
+                    <Button name="$parentRealm" inherits="AutoBandNav" id="4">
+                        <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="346" /></Anchor></Anchors>
+                        <EventHandlers>
+                            <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnLButtonUpTab" />
+                            <EventHandler event="OnMouseOver" function="AutoBandWindow.OnTabMouseOver" />
+                            <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
+                        </EventHandlers>
+                    </Button>
                 </Windows>
             </Window>
-
             <!-- Global strip: visible on every tab -->
             <Button name="$parentPmBlockCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="81" />
+                        <AbsPoint x="22" y="578" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -201,13 +228,13 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnStripMouseOverEnd" />
                 </EventHandlers>
             </Button>
-            <Label name="$parentPmBlockLabel" inherits="EA_Label_DefaultText" font="font_clear_medium_bold" textalign="left" wordwrap="false" handleinput="true">
+            <Label name="$parentPmBlockLabel" inherits="EA_Label_DefaultText" font="font_clear_small_bold" textalign="left" wordwrap="false" handleinput="true">
                 <Size>
-                    <AbsPoint x="230" y="26" />
+                    <AbsPoint x="124" y="26" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="52" y="85" />
+                        <AbsPoint x="50" y="581" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -219,7 +246,7 @@
             <Button name="$parentWarbandCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="306" y="81" />
+                        <AbsPoint x="22" y="538" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -228,13 +255,13 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnStripMouseOverEnd" />
                 </EventHandlers>
             </Button>
-            <Label name="$parentWarbandLabel" inherits="EA_Label_DefaultText" font="font_clear_medium_bold" textalign="left" wordwrap="false" handleinput="true">
+            <Label name="$parentWarbandLabel" inherits="EA_Label_DefaultText" font="font_clear_small_bold" textalign="left" wordwrap="false" handleinput="true">
                 <Size>
-                    <AbsPoint x="220" y="26" />
+                    <AbsPoint x="83" y="26" />
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="334" y="85" />
+                        <AbsPoint x="50" y="541" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -244,23 +271,23 @@
                 </EventHandlers>
             </Label>
 
-            <!-- Separator under the global strip -->
-            <Window name="$parentGlobalStripSeparator" inherits="EA_Window_DefaultSeparator" layer="background" handleinput="false">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="106" />
-                    </Anchor>
-                    <Anchor point="topright" relativePoint="topright" relativeTo="$parent">
-                        <AbsPoint x="0" y="106" />
-                    </Anchor>
-                </Anchors>
-            </Window>
+            <Label name="$parentWarbandDisabledLabel" inherits="EA_Label_DefaultText" font="font_clear_small_bold" textalign="leftcenter" wordwrap="false" handleinput="true" mouseovertext="false" layer="overlay">
+                <Size>
+                    <AbsPoint x="40" y="20" />
+                </Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft" relativeTo="$parent"><AbsPoint x="496" y="36" /></Anchor></Anchors>
+                <Color r="255" g="128" b="64" />
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindow.OnWarbandDisabledMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnWarbandDisabledMouseOverEnd" />
+                    <EventHandler event="OnRButtonUp" function="AutoBandWindow.OnWarbandDisabledRightClick" />
+                </EventHandlers>
+            </Label>
 
-            <!-- Page area (pages anchor to it): y 134 to height-78 -->
             <Window name="AutoBandTabsWindow" movable="false">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="0" y="134" />
+                        <AbsPoint x="180" y="92" />
                     </Anchor>
                     <Anchor point="bottomright" relativePoint="bottomright" relativeTo="$parent">
                         <AbsPoint x="0" y="-78" />
@@ -268,16 +295,20 @@
                 </Anchors>
             </Window>
 
+            <!-- Create the shared controls before their owner modules initialize. -->
+            <Window name="AutoBandWindowMembersTab" inherits="AutoBandWindowMembers" />
+            <Window name="AutoBandWindowPlacementTab" inherits="AutoBandWindowPlacement" />
+            <Window name="AutoBandWindowChatTab" inherits="AutoBandWindowChat" />
+            <Window name="AutoBandWindowRecruitmentTab" inherits="AutoBandWindowRecruitment" />
             <Window name="AutoBandWindowTemplateTab" inherits="AutoBandWindowTemplate" />
             <Window name="AutoBandWindowToolsTab" inherits="AutoBandWindowTools" />
             <Window name="AutoBandWindowConfigTab" inherits="AutoBandWindowConfig" />
             <Window name="AutoBandWindowRealmTab" inherits="AutoBandWindowRealm" />
 
-            <!-- Footer (Tools, Config, Realm): Restore Defaults, active preset, version.
-                 Templates shows its own original footer (Save, Delete/Reset ... Apply). -->
+            <!-- Templates has separate actions. Other pages share preset, version and reset. -->
             <Window name="$parentButtonBar" inherits="EA_Window_DefaultButtonBottomFrame" layer="background">
                 <Size>
-                    <AbsPoint x="600" y="72" />
+                    <AbsPoint x="780" y="72" />
                 </Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="bottomleft" relativeTo="$parent">
@@ -294,7 +325,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="bottomleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="-12" />
+                        <AbsPoint x="576" y="-12" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -311,7 +342,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="left" relativeTo="$parent">
-                        <AbsPoint x="216" y="-32" />
+                        <AbsPoint x="24" y="-32" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -320,13 +351,13 @@
                     <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnFooterMouseOverEnd" />
                 </EventHandlers>
             </Label>
-            <Label name="$parentVersionLabel" inherits="EA_Label_DefaultText" textalign="right" wordwrap="false" handleinput="true">
+            <Label name="$parentVersionLabel" inherits="EA_Label_DefaultText_Small" font="font_clear_small" textalign="center" wordwrap="false" handleinput="true">
                 <Size>
                     <AbsPoint x="80" y="20" />
                 </Size>
                 <Anchors>
                     <Anchor point="bottomright" relativePoint="right" relativeTo="$parent">
-                        <AbsPoint x="-24" y="-32" />
+                        <AbsPoint x="-350" y="-32" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -386,18 +417,13 @@
             <EventHandler event="OnKeyEscape" function="AutoBand.HideCopyLink" />
         </EventHandlers>
         <Windows>
-            <Window name="$parentTitleBar" inherits="EA_TitleBar_Default" />
+            <Window name="$parentTitleBar" inherits="AutoBandDialogTitle" />
             <Button name="$parentClose" inherits="EA_Button_DefaultWindowClose">
                 <EventHandlers>
                     <EventHandler event="OnLButtonUp" function="AutoBand.HideCopyLink" />
                 </EventHandlers>
             </Button>
-            <Window name="$parentBackground" inherits="EA_Window_DefaultBackgroundFrame">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="32" /></Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" />
-                </Anchors>
-            </Window>
+            <Window name="$parentBackground" inherits="AutoBandDialogBody" />
             <Label name="$parentInstruction" font="font_clear_small" textalign="left" wordwrap="false" mouseovertext="false">
                 <Size><AbsPoint x="520" y="24" /></Size>
                 <Anchors><Anchor point="topleft" relativeTo="$parentBackground" relativePoint="topleft"><AbsPoint x="16" y="12" /></Anchor></Anchors>
@@ -409,7 +435,7 @@
                 <TextOffset x="6" y="2" />
             </EditBox>
             <Button name="$parentCloseButton" inherits="EA_Button_DefaultResizeable" textalign="center">
-                <Size><AbsPoint x="120" y="40" /></Size>
+                <Size><AbsPoint x="120" y="39" /></Size>
                 <Anchors><Anchor point="bottomright" relativePoint="bottomright" relativeTo="$parentBackground"><AbsPoint x="-16" y="-22" /></Anchor></Anchors>
                 <EventHandlers>
                     <EventHandler event="OnLButtonUp" function="AutoBand.HideCopyLink" />
@@ -420,7 +446,7 @@
 
     <Window name="AutoBandWindowLeaderPromotionPopup" inherits="EA_Window_Default" movable="true" layer="popup" savesettings="false" show="false">
         <Size>
-            <AbsPoint x="620" y="380" />
+            <AbsPoint x="620" y="432" />
         </Size>
         <Anchors>
             <Anchor point="center" relativePoint="center">
@@ -433,7 +459,7 @@
         </EventHandlers>
         <Windows>
             <!-- Title Bar, Close button -->
-            <Window name="$parentTitleBar" inherits="EA_TitleBar_Default" />
+            <Window name="$parentTitleBar" inherits="AutoBandDialogTitle" />
             <Button name="$parentClose" inherits="EA_Button_DefaultWindowClose">
                 <EventHandlers>
                     <EventHandler event="OnLButtonUp" function="AutoBandWindowLeaderPromotionPopup.Hide" />
@@ -441,14 +467,7 @@
             </Button>
 
             <!-- Background Frame -->
-            <Window name="$parentBackground" inherits="EA_Window_DefaultBackgroundFrame">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft">
-                        <AbsPoint x="0" y="32" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" />
-                </Anchors>
-            </Window>
+            <Window name="$parentBackground" inherits="AutoBandDialogBody" />
 
             <Label name="$parentSummaryLabel" font="font_default_text" textalign="left" wordwrap="true" mouseovertext="false">
                 <Size><AbsPoint x="572" y="60" /></Size>
@@ -470,16 +489,16 @@
                 </Anchors>
             </Window>
             <Label name="$parentDetailsLabel" font="font_default_text" textalign="left" wordwrap="true" mouseovertext="false">
-                <Size><AbsPoint x="572" y="172" /></Size>
+                <Size><AbsPoint x="572" y="226" /></Size>
                 <Anchors>
                     <Anchor point="topleft" relativeTo="$parentBackground" relativePoint="topleft">
                         <AbsPoint x="24" y="93" />
                     </Anchor>
                 </Anchors>
-                <Color r="255" g="204" b="102" />
+                <Color r="246" g="204" b="133" />
             </Label>
             <Button name="$parentOpenConfigButton" inherits="EA_Button_DefaultResizeable" textalign="center">
-                <Size><AbsPoint x="160" y="40" /></Size>
+                <Size><AbsPoint x="160" y="39" /></Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="bottomleft">
                         <AbsPoint x="24" y="-20" />
@@ -490,7 +509,7 @@
                 </EventHandlers>
             </Button>
             <Button name="$parentCloseButton" inherits="EA_Button_DefaultResizeable" textalign="center">
-                <Size><AbsPoint x="120" y="40" /></Size>
+                <Size><AbsPoint x="120" y="39" /></Size>
                 <Anchors>
                     <Anchor point="bottomright" relativePoint="bottomright">
                         <AbsPoint x="-24" y="-20" />
@@ -505,7 +524,7 @@
 
     <Window name="AutoBandWindowScoreboardPreview" inherits="EA_Window_Default" movable="true" layer="popup" savesettings="false" show="false">
         <Size>
-            <AbsPoint x="540" y="420" />
+            <AbsPoint x="540" y="440" />
         </Size>
         <Anchors>
             <Anchor point="center" relativePoint="center">
@@ -517,21 +536,14 @@
             <EventHandler event="OnKeyEscape" function="AutoBandWindowScoreboardPreview.Hide" />
         </EventHandlers>
         <Windows>
-            <Window name="$parentTitleBar" inherits="EA_TitleBar_Default" />
+            <Window name="$parentTitleBar" inherits="AutoBandDialogTitle" />
             <Button name="$parentClose" inherits="EA_Button_DefaultWindowClose">
                 <EventHandlers>
                     <EventHandler event="OnLButtonUp" function="AutoBandWindowScoreboardPreview.Hide" />
                 </EventHandlers>
             </Button>
 
-            <Window name="$parentBackground" inherits="EA_Window_DefaultBackgroundFrame">
-                <Anchors>
-                    <Anchor point="topleft" relativePoint="topleft">
-                        <AbsPoint x="0" y="32" />
-                    </Anchor>
-                    <Anchor point="bottomright" relativePoint="bottomright" />
-                </Anchors>
-            </Window>
+            <Window name="$parentBackground" inherits="AutoBandDialogBody" />
 
             <Label name="$parentSummaryLabel" font="font_default_text" textalign="left" wordwrap="true" mouseovertext="false">
                 <Size><AbsPoint x="492" y="48" /></Size>
@@ -561,11 +573,11 @@
                         <AbsPoint x="24" y="88" />
                     </Anchor>
                 </Anchors>
-                <Color r="255" g="204" b="102" />
+                <Color r="246" g="204" b="133" />
             </Label>
 
             <Button name="$parentConfirmButton" inherits="EA_Button_DefaultResizeable" textalign="center">
-                <Size><AbsPoint x="120" y="40" /></Size>
+                <Size><AbsPoint x="120" y="39" /></Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="bottomleft">
                         <AbsPoint x="24" y="-20" />
@@ -577,7 +589,7 @@
             </Button>
 
             <Button name="$parentCancelButton" inherits="EA_Button_DefaultResizeable" textalign="center">
-                <Size><AbsPoint x="120" y="40" /></Size>
+                <Size><AbsPoint x="120" y="39" /></Size>
                 <Anchors>
                     <Anchor point="bottomright" relativePoint="bottomright">
                         <AbsPoint x="-24" y="-20" />

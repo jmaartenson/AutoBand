@@ -188,7 +188,7 @@ end
 local function set_active(names, active, buttons)
     local rgb = active and C.TEXT or { 190, 190, 190 }
     for _, name in ipairs(names) do
-        LabelSetTextColor(P .. name, rgb[1], rgb[2], rgb[3])
+        C.color(P .. name, rgb)
     end
     for _, button in ipairs(buttons or {}) do
         WindowSetAlpha(P .. button, active and 1 or 0.82)
@@ -325,7 +325,7 @@ end
 
 local function set_bracket(name, text, plain)
     LabelSetText(name, text)
-    LabelSetTextColor(name, C.TEXT[1], C.TEXT[2], C.TEXT[3])
+    C.color(name, C.TEXT)
     local key = name .. "|" .. preview_font .. "|" .. plain
     local w = bracket_widths[key]
     if plain == "" then
@@ -482,6 +482,23 @@ local function refresh_chat(opts)
     refresh_prefix_box(opts.prefix_text_changed == true)
 end
 
+AutoBandWindowConfig.RefreshChat = refresh_chat
+
+function AutoBandWindowConfig.RefreshMembers()
+    C.check(P .. "KickToofarCheckBox", saved("autokick_toofar_enabled"))
+    C.label(P .. "RadiusValueLabel", radius_text())
+    C.label(P .. "AutoKickTimeoutLabel", tostring(autokick_period()) .. " min")
+    set_active({ "RadiusLabel", "RadiusValueLabel", "KickTimeLabel", "AutoKickTimeoutLabel" }, saved("autokick_toofar_enabled"),
+        { "ButtonPlusRadius", "ButtonMinusRadius", "ButtonPlusTime", "ButtonMinusTime" })
+    if radius_setting() == AB_const.DEFAULT_SAVED_TOOFAR_RADIUS_SETTING then
+        C.color(P .. "RadiusValueLabel", C.DIM)
+    end
+    C.check(P .. "KickRvRZonesCheckBox", saved("autokick_rvrzone_enabled"))
+    C.label(P .. "RestrictRaceLabel", AB_const.GetRestrictRaceLabel(), C.TEXT)
+    C.check(P .. "RestrictRaceCheckBox", saved("restrict_same_race"))
+    AutoBandWindowConfig.refresh_common_race_names_control()
+end
+
 function AutoBandWindowConfig.Refresh(opts)
     opts = opts or {}
     AutoBandWindowConfig.refresh_autokick_label()
@@ -495,30 +512,19 @@ function AutoBandWindowConfig.Refresh(opts)
     refresh_ranks()
     C.check(P .. "BackFillCheckBox", saved("backfill_enabled"))
     C.check(P .. "BackFillNoHeadsUpsCheckBox", saved("backfill_no_headsups_enabled"))
-    C.check(P .. "KickToofarCheckBox", saved("autokick_toofar_enabled"))
-    C.label(P .. "RadiusValueLabel", radius_text())
-    C.label(P .. "AutoKickTimeoutLabel", tostring(autokick_period()) .. " min")
-    set_active({ "RadiusLabel", "RadiusValueLabel", "KickTimeLabel", "AutoKickTimeoutLabel" }, saved("autokick_toofar_enabled"),
-        { "ButtonPlusRadius", "ButtonMinusRadius", "ButtonPlusTime", "ButtonMinusTime" })
-    if radius_setting() == AB_const.DEFAULT_SAVED_TOOFAR_RADIUS_SETTING then
-        LabelSetTextColor(P .. "RadiusValueLabel", C.DIM[1], C.DIM[2], C.DIM[3])
-    end
-    C.check(P .. "KickRvRZonesCheckBox", saved("autokick_rvrzone_enabled"))
     C.check(P .. "KickIgnoreCheckBox", saved("autokick_ignorelist_enabled"))
     C.label(P .. "AutoKickStealthersLabel", AB_const.GetAutoKickStealthersLabel("Remove"), C.TEXT)
     C.check(P .. "KickStealthersCheckBox", saved("autokick_we_wh_enabled"))
-    C.label(P .. "RestrictRaceLabel", AB_const.GetRestrictRaceLabel(), C.TEXT)
-    C.check(P .. "RestrictRaceCheckBox", saved("restrict_same_race"))
-    AutoBandWindowConfig.refresh_common_race_names_control()
+    AutoBandWindowConfig.RefreshMembers()
     AutoBandWindowConfig.refresh_social_controls()
     refresh_chat(opts)
 end
 
 function AutoBandWindowConfig.Initialize()
-    C.label(P .. "CompositionHeader", "Composition checks", C.HEADER)
+    C.label(P .. "CompositionHeader", "Roles and ranks", C.HEADER)
     C.label(P .. "RemoveHeader", "Auto-kick", C.HEADER)
-    C.label(P .. "SocialLabel", "Social", C.HEADER)
-    C.label(P .. "ChatHeader", "Chat output", C.HEADER)
+    C.label(P .. "SocialLabel", "Player priority", C.HEADER)
+    C.label(P .. "ChatHeader", "Chat prefix and colours", C.HEADER)
     C.label(P .. "DpsWeightingLabel", "Split DPS caps", C.TEXT)
     C.label(P .. "MaxMdpsLabel", "mDPS")
     C.label(P .. "MaxRdpsLabel", "rDPS")
@@ -534,7 +540,7 @@ function AutoBandWindowConfig.Initialize()
     C.label(P .. "RadiusLabel", "Radius")
     C.label(P .. "KickTimeLabel", "After")
     C.label(P .. "AutoKickRvRZonesLabel", "Outside RvR/city zones", C.TEXT)
-    C.label(P .. "KickIgnoreLabel", "On ignore list", C.TEXT)
+    C.label(P .. "KickIgnoreLabel", "Remove ignored players", C.TEXT)
     C.label(P .. "CommonRaceNamesLabel", "Common race names", C.TEXT)
     C.label(P .. "GuildPriorityLabel", "Guild prio", C.TEXT)
     C.label(P .. "FriendPriorityLabel", "Friend prio", C.TEXT)

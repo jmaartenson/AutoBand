@@ -1,0 +1,1144 @@
+<Interface xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<Windows>
+    <!-- Controls retain their original names for handlers and integrations. -->
+    <Window name="AutoBandWindowMembers" layer="secondary" movable="false">
+        <Anchors>
+            <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow" />
+            <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandTabsWindow" />
+        </Anchors>
+        <Windows>
+            <Window name="AutoBandWindowToolsTabKickFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size>
+                    <AbsPoint x="576" y="250" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="4" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="AutoBandWindowToolsTabKickLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="552" y="24" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="12" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowToolsTabKickOfflineCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="65" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickOfflineCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowToolsTabKickOfflineLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="246" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="68" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnClickKickOfflineLabel" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowToolsTabKickRankCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="65" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickRankCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowToolsTabKickRankLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="242" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="334" y="68" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnClickKickRankLabel" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowToolsTabKickZoneCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="113" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickZoneCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowToolsTabKickZoneLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="524" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="116" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnClickKickZoneLabel" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowToolsTabPrintButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="164" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="179" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPrintButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Window name="AutoBandWindowToolsTabPrintButtonDisabledHover" alpha="0.0" handleinput="true">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandWindowToolsTabPrintButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandWindowToolsTabPrintButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Window>
+            <Button name="AutoBandWindowToolsTabKickButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="164" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="412" y="179" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnKickButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Window name="AutoBandWindowToolsTabKickButtonDisabledHover" alpha="0.0" handleinput="true">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandWindowToolsTabKickButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandWindowToolsTabKickButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Window>
+            <Button name="AutoBandWindowToolsTabZoneVoteButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="164" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="200" y="179" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnZoneVoteButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Window name="AutoBandWindowToolsTabZoneVoteButtonDisabledHover" alpha="0.0" handleinput="true">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandWindowToolsTabZoneVoteButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandWindowToolsTabZoneVoteButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Window>
+            <Window name="AutoBandWindowConfigTabRemoveFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size>
+                    <AbsPoint x="576" y="262" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="266" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="AutoBandWindowConfigTabRemoveHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="552" y="24" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="274" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabKickToofarCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="320" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnKickToofarCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabAutoKickToofarLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="246" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="323" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowConfigTabRadiusLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="64" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="364" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabButtonMinusRadius" inherits="EA_Button_DefaultMinus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="120" y="363" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPressRadiusMinusButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabRadiusValueLabel" inherits="EA_Label_DefaultText" textalign="center" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="40" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="right" relativePoint="left" relativeTo="AutoBandWindowConfigTabButtonMinusRadius">
+                        <AbsPoint x="2" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabButtonPlusRadius" inherits="EA_Button_DefaultPlus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="182" y="363" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPressRadiusPlusButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabKickTimeLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="56" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="232" y="364" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabButtonMinusTime" inherits="EA_Button_DefaultMinus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="292" y="363" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPressTimeMinusButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabAutoKickTimeoutLabel" inherits="EA_Label_DefaultText" textalign="center" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="64" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="right" relativePoint="left" relativeTo="AutoBandWindowConfigTabButtonMinusTime">
+                        <AbsPoint x="2" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabButtonPlusTime" inherits="EA_Button_DefaultPlus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="378" y="363" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPressTimePlusButton" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Button name="AutoBandWindowConfigTabKickRvRZonesCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="320" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnKickRvRZonesCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabAutoKickRvRZonesLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="242" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="334" y="323" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabRestrictRaceCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="452" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnRestrictRaceCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabRestrictRaceLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="246" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="455" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabCommonRaceNamesCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="452" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnCommonRaceNamesCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabCommonRaceNamesLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="242" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="334" y="455" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+        </Windows>
+    </Window>
+    <Window name="AutoBandWindowPlacement" layer="secondary" movable="false">
+        <Anchors>
+            <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow" />
+            <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandTabsWindow" />
+        </Anchors>
+        <Windows>
+            <Window name="AutoBandWindowTemplateTabPlacementFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size>
+                    <AbsPoint x="576" y="284" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="4" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="AutoBandWindowTemplateTabPlacementHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="552" y="24" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="12" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowTemplateTabAlgoLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="208" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="59" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <ComboBox name="AutoBandWindowTemplateTabAlgoComboBox" inherits="EA_ComboBox_DefaultResizable">
+                <Size>
+                    <AbsPoint x="250" y="29" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="240" y="54" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnSelChanged" function="AutoBandWindowTemplate.OnAlgoChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </ComboBox>
+            <Label name="AutoBandWindowTemplateTabFocusLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="208" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="106" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <ComboBox name="AutoBandWindowTemplateTabFocusComboBox" inherits="EA_ComboBox_DefaultResizable">
+                <Size>
+                    <AbsPoint x="250" y="29" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="240" y="101" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnSelChanged" function="AutoBandWindowTemplate.OnFocusChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </ComboBox>
+            <Label name="AutoBandWindowTemplateTabDistanceLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="208" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="158" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="AutoBandWindowTemplateTabDistanceEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="9" taborder="1">
+                <Size>
+                    <AbsPoint x="120" y="30" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="240" y="152" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTemplate.OnDistanceApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTemplate.OnDistanceEscape" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Button name="AutoBandWindowTemplateTabDistanceApplyButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="120" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="370" y="147" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnDistanceApply" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Button name="AutoBandWindowTemplateTabGuildGroupingCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="205" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnGuildGroupingCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowTemplateTabGuildGroupingLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="524" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="208" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnClickGuildGroupingLabel" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Window name="AutoBandWindowTemplateTabOrganizeFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size>
+                    <AbsPoint x="576" y="228" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="300" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="AutoBandWindowTemplateTabOrganizeHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="552" y="24" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="308" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowTemplateTabRightClickTemplateMenuCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="360" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnRightClickTemplateMenuCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowTemplateTabRightClickTemplateMenuLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="246" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="363" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnClickRightClickTemplateMenuLabel" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowTemplateTabMapIconCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="360" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnMapIconCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowTemplateTabMapIconLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="242" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="334" y="363" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowTemplateTabOrgButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="250" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="427" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnOrganize" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Window name="AutoBandWindowTemplateTabOrgButtonDisabledHover" alpha="0.0" handleinput="true">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandWindowTemplateTabOrgButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandWindowTemplateTabOrgButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Window>
+            <Button name="AutoBandWindowTemplateTabOrgSelectedButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="284" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="292" y="427" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTemplate.OnOrganizeSelectedTemplate" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Window name="AutoBandWindowTemplateTabOrgSelectedButtonDisabledHover" alpha="0.0" handleinput="true">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandWindowTemplateTabOrgSelectedButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandWindowTemplateTabOrgSelectedButton">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTemplate.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTemplate.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Window>
+        </Windows>
+    </Window>
+    <Window name="AutoBandWindowChat" layer="secondary" movable="false">
+        <Anchors>
+            <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow" />
+            <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandTabsWindow" />
+        </Anchors>
+        <Windows>
+            <Window name="AutoBandWindowConfigTabChatFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size>
+                    <AbsPoint x="576" y="300" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="4" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="AutoBandWindowConfigTabChatHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="552" y="24" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="12" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowConfigTabPrefixLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="70" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="87" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="AutoBandWindowConfigTabPrefixEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="20" taborder="1">
+                <Size>
+                    <AbsPoint x="180" y="30" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="100" y="81" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowConfig.OnPrefixApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowConfig.OnPrefixEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowConfig.OnPrefixTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Button name="AutoBandWindowConfigTabPrefixApplyButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="112" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="76" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPrefixApply" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Button name="AutoBandWindowConfigTabPrefixResetButton" inherits="EA_Button_DefaultResizeable">
+                <Size>
+                    <AbsPoint x="112" y="39" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="428" y="76" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPrefixReset" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabPrefixColorLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="104" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="159" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabPrefixColorMinusButton" inherits="EA_Button_DefaultMinus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="132" y="158" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPrefixColorMinus" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabPrefixColorValueLabel" inherits="EA_Label_DefaultText" textalign="center" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="112" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="right" relativePoint="left" relativeTo="AutoBandWindowConfigTabPrefixColorMinusButton">
+                        <AbsPoint x="2" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabPrefixColorPlusButton" inherits="EA_Button_DefaultPlus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="266" y="158" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPrefixColorPlus" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabLeadColorLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="108" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="159" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabLeadColorMinusButton" inherits="EA_Button_DefaultMinus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="418" y="158" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLeadColorMinus" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabLeadColorValueLabel" inherits="EA_Label_DefaultText" textalign="center" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="112" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="right" relativePoint="left" relativeTo="AutoBandWindowConfigTabLeadColorMinusButton">
+                        <AbsPoint x="2" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowConfigTabLeadColorPlusButton" inherits="EA_Button_DefaultPlus">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="552" y="158" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLeadColorPlus" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Button name="AutoBandWindowConfigTabPrefixGuildCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="232" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnPrefixGuildCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowConfigTabPrefixGuildLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="160" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="235" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowConfig.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowConfigTabPrefixPreviewClose" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="10" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topright" relativeTo="$parent">
+                        <AbsPoint x="576" y="235" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowConfigTabPrefixPreviewLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="100" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topright" relativeTo="AutoBandWindowConfigTabPrefixPreviewClose">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowConfigTabPrefixPreviewOpen" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size>
+                    <AbsPoint x="10" y="26" />
+                </Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topright" relativeTo="AutoBandWindowConfigTabPrefixPreviewLabel">
+                        <AbsPoint x="0" y="0" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowConfig.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowConfig.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Window name="AutoBandWindowToolsTabPmLimitFrame" inherits="AutoBandPanel" layer="background" handleinput="false">
+                <Size><AbsPoint x="576" y="212" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="12" y="316" />
+                    </Anchor>
+                </Anchors>
+            </Window>
+            <Label name="AutoBandWindowToolsTabPmLimitHeader" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="552" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="324" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Button name="AutoBandWindowToolsTabPmLimitCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="375" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPmLimitCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="AutoBandWindowToolsTabPmLimitLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="242" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="52" y="378" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <Label name="AutoBandWindowToolsTabPmCountLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="44" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="24" y="453" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="AutoBandWindowToolsTabPmCountEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="2" taborder="2">
+                <Size><AbsPoint x="44" y="30" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="72" y="447" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Label name="AutoBandWindowToolsTabPmSecondsLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="96" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="128" y="453" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="AutoBandWindowToolsTabPmSecondsEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="3">
+                <Size><AbsPoint x="60" y="30" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="228" y="447" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Label name="AutoBandWindowToolsTabPmMinutesLabel" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="114" y="26" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="306" y="453" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Label>
+            <EditBox name="AutoBandWindowToolsTabPmMinutesEditBox" inherits="EA_EditBox_DefaultFrame" maxchars="4" taborder="4">
+                <Size><AbsPoint x="60" y="30" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="424" y="447" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnKeyEnter" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnKeyEscape" function="AutoBandWindowTools.OnPmLimitEscape" />
+                    <EventHandler event="OnTextChanged" function="AutoBandWindowTools.OnPmLimitTextChanged" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </EditBox>
+            <Button name="AutoBandWindowToolsTabPmLimitApplyButton" inherits="EA_Button_DefaultResizeable">
+                <Size><AbsPoint x="84" y="39" /></Size>
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+                        <AbsPoint x="492" y="442" />
+                    </Anchor>
+                </Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowTools.OnPmLimitApply" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowTools.OnControlMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowTools.OnControlMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+        </Windows>
+    </Window>
+</Windows>
+</Interface>

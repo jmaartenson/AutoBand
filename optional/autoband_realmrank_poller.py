@@ -10,7 +10,7 @@ Behavior:
 - Writes a BuildTableFromCSV-friendly CSV snapshot.
 - Writes a metadata row (`ID=1`) with `GeneratedUtc`, `GeneratedEpochMs`, `Source`, and `Stats*`.
 - Character rows start at `ID=2` and contain only per-character fields.
-- Rewrites CSV only if the online-list snapshot changed since last poll.
+- Rewrites CSV when the character list or population counts change.
 - When unchanged, the previous CSV is left untouched (metadata timestamp does not advance).
 - Runs once (`--once`) or as a repeating poll loop.
 
@@ -475,9 +475,12 @@ def build_records(
     return records, stats
 
 
-def build_signature(records: Sequence[Mapping[str, Any]]) -> str:
+def build_signature(records: Sequence[Mapping[str, Any]], population_stats: Mapping[str, Any]) -> str:
     digest = hashlib.sha1()
     digest.update(CSV_SCHEMA_SIGNATURE_VERSION.encode("utf-8", errors="ignore"))
+    digest.update(b"\n")
+    # Duplicate or incomplete rows can change the population without changing a character.
+    digest.update("|".join(str(population_stats[key]) for key in CSV_STATS_FIELDS).encode("ascii"))
     digest.update(b"\n")
     for row in records:
         line = "|".join(
@@ -670,10 +673,10 @@ def poll_once(
         payloads.append((realm_id, payload))
 
     records, stats = build_records(payloads)
-    signature = build_signature(records)
     # Keep lookup rows deduped by character name, but stats should reflect the
     # raw online-list snapshot with side derived from CareerLine alt text.
     population_stats = compute_population_stats_from_online_payload(payloads)
+    signature = build_signature(records, population_stats)
 
     summary = (
         "realms="
@@ -800,6 +803,8 @@ def main() -> int:
             )
         except Exception as exc:
             log_error(str(exc))
+            if args.once:
+                return 1
 
         if args.once:
             break

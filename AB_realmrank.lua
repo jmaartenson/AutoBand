@@ -1058,7 +1058,10 @@ function AutoBand.get_self_current_realm_rank()
 
     local self_name = player and player.name
     if self_name and type(AutoBand.get_realm_rank_lookup_result) == "function" then
-        local ok_lookup, lookup_result = pcall(AutoBand.get_realm_rank_lookup_result, self_name, { allow_cache_fallback = true })
+        -- The same self-cap calculation also runs while drawing a draft advert.
+        local ok_lookup, lookup_result = pcall(AutoBand.get_realm_rank_lookup_result, self_name, {
+            allow_cache_fallback = true, read_only = true,
+        })
         if ok_lookup and type(lookup_result) == "table" then
             return normalize_runtime_rank_value(lookup_result.rr, AB_const.MAXIMUM_RANK)
         end
@@ -1645,7 +1648,9 @@ function AutoBand.get_rank_requirement_status_for_player(player, required_rank, 
 
     local lookup_result = nil
     if player and player.name and type(AutoBand.get_realm_rank_lookup_result) == "function" then
-        local ok_lookup, value = pcall(AutoBand.get_realm_rank_lookup_result, player.name, { allow_cache_fallback = true })
+        local ok_lookup, value = pcall(AutoBand.get_realm_rank_lookup_result, player.name, {
+            allow_cache_fallback = true, read_only = opts.read_only,
+        })
         if ok_lookup and type(value) == "table" then
             lookup_result = value
         end
@@ -2055,24 +2060,22 @@ end
 -- time anchor, so availability checks stay read-only.
 local function peek_realmrank_data_age_seconds()
     local generated_seconds = get_realmrank_generated_epoch_seconds_with_source()
-    if generated_seconds == nil then
-        return nil
-    end
     local anchor_epoch_s, anchor_game_s = get_realmrank_time_anchor()
     local game_seconds = get_current_game_time_seconds()
     local now_seconds
-    if anchor_epoch_s == nil or generated_seconds > anchor_epoch_s then
+    if anchor_epoch_s == nil or (generated_seconds and generated_seconds > anchor_epoch_s) then
         now_seconds = generated_seconds
     elseif game_seconds == nil or anchor_game_s == nil or game_seconds < anchor_game_s then
         now_seconds = anchor_epoch_s
     else
         now_seconds = anchor_epoch_s + (game_seconds - anchor_game_s)
     end
+    if not generated_seconds then return nil, now_seconds end
     local age_seconds = now_seconds - generated_seconds
     if age_seconds < 0 then
         age_seconds = 0
     end
-    return age_seconds
+    return age_seconds, now_seconds
 end
 
 -- Early gate for everything that needs usable, fresh realm-rank CSV data (settings UI
@@ -2488,11 +2491,13 @@ function AutoBand.get_realmrank_fallback_cache_summary(limit)
     return summary
 end
 
-local function get_realmrank_fallback_entry(name_key, now_seconds)
+local function get_realmrank_fallback_entry(name_key, now_seconds, read_only)
     if not name_key then
         return nil
     end
-    local cache = ensure_realmrank_fallback_cache()
+    local cache = AutoBand.saved and AutoBand.saved.realmrank_fallback_cache
+    if not read_only then cache = ensure_realmrank_fallback_cache() end
+    if type(cache) ~= "table" then return nil end
     local entry = cache[name_key]
     if type(entry) ~= "table" then
         return nil
@@ -2502,7 +2507,7 @@ local function get_realmrank_fallback_entry(name_key, now_seconds)
         type(AutoBand.should_suspend_realmrank_refresh_for_combat) == "function" and
         AutoBand.should_suspend_realmrank_refresh_for_combat() == true
     local function invalidate_and_drop()
-        if not suspend_cleanup_for_combat then
+        if not read_only and not suspend_cleanup_for_combat then
             cache[name_key] = nil
         end
         return nil
@@ -2621,7 +2626,7 @@ end
 local function get_realmrank_lookup_result(name_raw, opts)
     opts = opts or {}
     local allow_cache_fallback = opts.allow_cache_fallback ~= false
-    local touch_cache = opts.touch_cache == true
+    local touch_cache = opts.touch_cache == true and not opts.read_only
 
     local name_key, normalized_display = normalize_wb_player_name(name_raw)
     if not name_key then
@@ -2629,14 +2634,18 @@ local function get_realmrank_lookup_result(name_raw, opts)
     end
 
     local now_seconds = opts.now_seconds
-    if now_seconds == nil and (allow_cache_fallback or touch_cache) then
+    local csv_is_stale = opts.csv_is_stale
+    if opts.read_only then
+        local age, now = peek_realmrank_data_age_seconds()
+        now_seconds = now_seconds or now
+        csv_is_stale = AutoBand.realmrank_csv_placeholder_loaded == true or (age or 0) > REALMRANK_STALE_MAX_AGE_SECONDS
+    elseif now_seconds == nil and (allow_cache_fallback or touch_cache) then
         now_seconds = AutoBand.get_realmrank_cache_now_seconds()
     end
-    if (allow_cache_fallback or touch_cache) and not opts.skip_cleanup then
+    if (allow_cache_fallback or touch_cache) and not opts.skip_cleanup and not opts.read_only then
         AutoBand.cleanup_realmrank_fallback_cache(false, now_seconds)
     end
 
-    local csv_is_stale = opts.csv_is_stale
     if csv_is_stale == nil and AutoBand.is_realmrank_data_stale then
         csv_is_stale = AutoBand.is_realmrank_data_stale() == true
     end
@@ -2681,7 +2690,7 @@ local function get_realmrank_lookup_result(name_raw, opts)
                     csv_role = normalize_realmrank_role(AutoBand.realmrank_role_lookup[name_key])
                 end
                 local display_name = csv_name or normalized_display or name_key
-                if touch_cache or opts.touch_csv then
+                if touch_cache or (opts.touch_csv and not opts.read_only) then
                     upsert_realmrank_fallback_entry(name_key, display_name, rr_number, now_seconds, {
                         character_id = csv_character_id,
                         level = csv_level,
@@ -2711,7 +2720,7 @@ local function get_realmrank_lookup_result(name_raw, opts)
     end
 
     if allow_cache_fallback then
-        local cached = get_realmrank_fallback_entry(name_key, now_seconds)
+        local cached = get_realmrank_fallback_entry(name_key, now_seconds, opts.read_only)
         if cached then
             local display_name = cached.display_name or normalized_display or name_key
             if touch_cache then

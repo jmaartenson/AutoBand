@@ -140,7 +140,7 @@ local function set_link(name, enabled, changes_only)
     if changes_only and link_state[name] == enabled then return end
     link_state[name] = enabled == true
     local rgb = enabled and LINK or C.DIM
-    LabelSetTextColor(P .. name, rgb[1], rgb[2], rgb[3])
+    C.color(P .. name, rgb)
 end
 
 function AutoBandWindowRealm.link_enabled(name)
@@ -298,11 +298,11 @@ function AutoBandWindowRealm.Refresh(opts)
 end
 
 function AutoBandWindowRealm.Initialize()
-    C.label(P .. "StatsHeader", "Realm stats", C.HEADER)
-    C.label(P .. "LeadersHeader", "WB leaders", C.HEADER)
+    C.label(P .. "StatsHeader", "Realm population", C.HEADER)
+    C.label(P .. "LeadersHeader", "Warband leaders", C.HEADER)
     C.label(P .. "GroupsHeader", GROUP_HEADER_TEXT, C.HEADER)
     fit_group_header()
-    C.label(P .. "DataHeader", "Realm-rank data", C.HEADER)
+    C.label(P .. "DataHeader", "Realm rank data", C.HEADER)
     C.label(P .. "RRLookupLabel", "Use realm-rank CSV", C.TEXT)
     C.label(P .. "RefreshLabel", "Refresh (seconds)", C.TEXT)
     ButtonSetText(P .. "RefreshApplyButton", L"Apply")
@@ -644,7 +644,7 @@ end
 function AutoBandWindowRealm.OnLinkMouseOver()
     local control = C.control(P)
     if control and link_state[control] then
-        LabelSetTextColor(P .. control, LINK_HOVER[1], LINK_HOVER[2], LINK_HOVER[3])
+        C.color(P .. control, LINK_HOVER)
     end
     C.show_tooltip(tooltip_for(control))
 end

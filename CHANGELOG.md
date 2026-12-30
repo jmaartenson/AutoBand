@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.90] - 2026-12-30 - Wholdar
+
+### Added
+- You can now reserve spots for specific careers in WB templates, e.g. 1 Chosen and 1 other tank. `/ab org` and backfill respect these reservations. Adverts show icons for the careers you still need.
+- You can edit the full recruitment message or use one of three presets, with previews for each channel.
+- An optional, movable Recruit button lets you advertise in your selected channels with one click. Right-click it to hide it. Manual Search is also available from the AutoBand icon menu.
+- WB leaders can now drag and drop members in Arrivals to change the order used for backfill.
+- The UI now supports themes! Blood & Iron is the default, but you can also choose Wildwood or Moonrise from the dropdown in the header.
+
+### Changed
+- Reworked the settings UI with a narrower window and a sidebar.
+- Too-far warnings are sent by tell again.
+
+### Fixed
+- Opening AutoBand or switching tabs no longer automatically selects a text field.
+- Losing WB lead cancels pending kicks and `/ab end`.
+- Fixed promotion safeguards when the previous leader leaves.
+- Queued adverts follow Region and LFG when channel numbers change.
+- Fixed DPS split resets, ZoneVote reminders and RR poller population counts.
+
 ## [0.9.84] - 2026-12-15 - Wholdar
 
 ### Added

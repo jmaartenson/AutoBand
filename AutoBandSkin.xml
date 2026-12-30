@@ -1,0 +1,146 @@
+<Interface xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <Assets>
+        <Texture name="AutoBandHeraldry" file="ab_header.tga">
+            <Slice id="AutoBandSky" left="0" top="0" width="764" height="80" />
+            <Slice id="AutoBandIron" left="0" top="92" width="576" height="524" />
+            <Slice id="AutoBandCrest" left="592" top="96" width="62" height="62" />
+        </Texture>
+        <Texture name="AutoBandWildwood" file="ab_wildwood.tga">
+            <Slice id="WildwoodSky" left="0" top="0" width="764" height="80" />
+            <Slice id="WildwoodField" left="0" top="92" width="576" height="524" />
+            <Slice id="WildwoodSidebar" left="588" top="92" width="168" height="524" />
+            <Slice id="WildwoodBand" left="0" top="628" width="576" height="36" />
+            <Slice id="WildwoodTab" left="588" top="628" width="168" height="46" />
+        </Texture>
+        <Texture name="AutoBandMoonrise" file="ab_moonrise.tga">
+            <Slice id="MoonriseSky" left="0" top="0" width="764" height="80" />
+            <Slice id="MoonriseField" left="0" top="92" width="576" height="524" />
+            <Slice id="MoonriseSidebar" left="588" top="92" width="168" height="524" />
+            <Slice id="MoonriseBand" left="0" top="628" width="576" height="36" />
+            <Slice id="MoonriseTab" left="588" top="628" width="168" height="46" />
+        </Texture>
+        <Texture name="AutoBandRecruitIron" file="ab_recruit_iron.tga" />
+        <Texture name="AutoBandRecruitWildwood" file="ab_recruit_wildwood.tga" />
+        <Texture name="AutoBandRecruitMoonrise" file="ab_recruit_moonrise.tga" />
+    </Assets>
+    <Windows>
+        <!-- The panel paints behind its siblings. All page controls keep their original names. -->
+        <Window name="AutoBandPanel" layer="background" handleinput="false">
+            <Windows>
+                <FullResizeImage name="$parentField" alpha="0.22" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" />
+                        <Anchor point="bottomright" relativePoint="bottomright" />
+                    </Anchors>
+                    <TintColor r="29" g="22" b="18" />
+                </FullResizeImage>
+                <FullResizeImage name="$parentBand" alpha="0.70" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Size><AbsPoint x="576" y="36" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft" /></Anchors>
+                    <TintColor r="88" g="24" b="18" />
+                </FullResizeImage>
+                <DynamicImage name="$parentWildwood" texture="AutoBandWildwood" slice="WildwoodBand" show="false" handleinput="false" layer="background">
+                    <Size><AbsPoint x="576" y="36" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"></Anchor></Anchors>
+                </DynamicImage>
+                <DynamicImage name="$parentMoonrise" texture="AutoBandMoonrise" slice="MoonriseBand" show="false" handleinput="false" layer="background">
+                    <Size><AbsPoint x="576" y="36" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"></Anchor></Anchors>
+                </DynamicImage>
+                <FullResizeImage name="$parentAccent" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Size><AbsPoint x="3" y="36" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft" /></Anchors>
+                    <TintColor r="192" g="139" b="69" />
+                </FullResizeImage>
+            </Windows>
+        </Window>
+        <Button name="AutoBandNav" inherits="EA_Button_Default" font="font_clear_medium_bold" textalign="leftcenter" handleinput="true">
+            <TextOffset x="14" y="0" />
+            <Size><AbsPoint x="168" y="46" /></Size>
+            <TextColors>
+                <Normal r="218" g="201" b="173" />
+                <NormalHighlit r="255" g="241" b="204" />
+                <Pressed r="255" g="213" b="134" />
+                <PressedHighlit r="255" g="235" b="183" />
+                <Disabled r="144" g="155" b="166" />
+            </TextColors>
+        </Button>
+        <Window name="AutoBandActiveTab" layer="background" handleinput="false">
+            <Size><AbsPoint x="168" y="46" /></Size>
+            <Windows>
+                <FullResizeImage name="$parentFill" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" />
+                        <Anchor point="bottomright" relativePoint="bottomright" />
+                    </Anchors>
+                    <TintColor r="99" g="26" b="19" />
+                </FullResizeImage>
+                <DynamicImage name="$parentWildwood" texture="AutoBandWildwood" slice="WildwoodTab" show="false" handleinput="false" layer="background">
+                    <Size><AbsPoint x="168" y="46" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"></Anchor></Anchors>
+                </DynamicImage>
+                <DynamicImage name="$parentMoonrise" texture="AutoBandMoonrise" slice="MoonriseTab" show="false" handleinput="false" layer="background">
+                    <Size><AbsPoint x="168" y="46" /></Size>
+                    <Anchors><Anchor point="topleft" relativePoint="topleft"></Anchor></Anchors>
+                </DynamicImage>
+                <FullResizeImage name="$parentLine" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Size><AbsPoint x="3" y="46" /></Size>
+                    <Anchors><Anchor point="bottomleft" relativePoint="bottomleft" /></Anchors>
+                    <TintColor r="230" g="176" b="92" />
+                </FullResizeImage>
+            </Windows>
+        </Window>
+        <Window name="AutoBandDialogTitle" handleinput="false">
+            <Size><AbsPoint x="0" y="40" /></Size>
+            <Anchors>
+                <Anchor point="topleft" relativePoint="topleft" />
+                <Anchor point="topright" relativePoint="topright" />
+            </Anchors>
+            <Windows>
+                <FullResizeImage name="$parentBand" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" />
+                        <Anchor point="bottomright" relativePoint="bottomright" />
+                    </Anchors>
+                    <TintColor r="88" g="24" b="18" />
+                </FullResizeImage>
+                <FullResizeImage name="$parentLine" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Size><AbsPoint x="0" y="2" /></Size>
+                    <Anchors>
+                        <Anchor point="bottomleft" relativePoint="bottomleft" />
+                        <Anchor point="bottomright" relativePoint="bottomright" />
+                    </Anchors>
+                    <TintColor r="192" g="139" b="69" />
+                </FullResizeImage>
+                <Label name="$parentText" font="font_default_war_heading" textalign="leftcenter" wordwrap="false" handleinput="false">
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="18" y="0" /></Anchor>
+                        <Anchor point="bottomright" relativePoint="bottomright"><AbsPoint x="-42" y="-2" /></Anchor>
+                    </Anchors>
+                    <Color r="255" g="230" b="176" />
+                </Label>
+            </Windows>
+        </Window>
+        <Window name="AutoBandDialogBody" layer="background" handleinput="false">
+            <Anchors>
+                <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="40" /></Anchor>
+                <Anchor point="bottomright" relativePoint="bottomright" />
+            </Anchors>
+            <Windows>
+                <FullResizeImage name="$parentFill" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" />
+                        <Anchor point="bottomright" relativePoint="bottomright" />
+                    </Anchors>
+                    <TintColor r="29" g="22" b="18" />
+                </FullResizeImage>
+                <FullResizeImage name="$parentEdge" inherits="EA_FullResizeImage_DefaultFrame" handleinput="false" layer="background">
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft" />
+                        <Anchor point="bottomright" relativePoint="bottomright" />
+                    </Anchors>
+                </FullResizeImage>
+            </Windows>
+        </Window>
+    </Windows>
+</Interface>

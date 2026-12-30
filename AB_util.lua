@@ -45,7 +45,8 @@ local function ab_refresh_chat_channels()
     local ok, list = pcall(GetChatChannelNames)
     if not ok or type(list) ~= "table" then return end
     for filter_id, info in pairs(list) do
-        if type(info) == "table" and type(info.number) == "number" and info.name ~= nil then
+        if type(info) == "table" and type(info.number) == "number" and info.number > 0
+            and info.number < math.huge and info.number == math.floor(info.number) and info.name ~= nil then
             local name = info.name
             if type(name) ~= "string" then
                 local ok_ws, text = false, nil
@@ -76,32 +77,9 @@ function AB_util.invalidate_chat_channels()
 end
 
 -- key is already lowercase (AB_util.REGION_CHANNEL_KEY, ...); returns { number, filter } or nil.
-function AB_util.get_chat_channel(key)
-    if ab_chat_channels_dirty then ab_refresh_chat_channels() end
+function AB_util.get_chat_channel(key, fresh)
+    if fresh or ab_chat_channels_dirty then ab_refresh_chat_channels() end
     return ab_chat_channels[key]
-end
-
--- Chat lines "<head><names joined by ', '>", each at most max_len characters; a new
--- line (repeating head) starts only when the next name would not fit. A name that
--- cannot fit even alone still gets its own line rather than being dropped.
-function AB_util.build_name_list_lines(head, names, max_len)
-    local lines = {}
-    local line = nil
-    for i = 1, #names do
-        local name = tostring(names[i])
-        if line ~= nil and string.len(line) + 2 + string.len(name) <= max_len then
-            line = line .. ", " .. name
-        else
-            if line ~= nil then
-                lines[#lines + 1] = line
-            end
-            line = head .. name
-        end
-    end
-    if line ~= nil then
-        lines[#lines + 1] = line
-    end
-    return lines
 end
 
 -- Reply text for a typed /ab searchroles that skipped a channel.

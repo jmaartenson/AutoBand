@@ -282,6 +282,7 @@ function AutoBand.init()
     AutoBand.was_wb_leader               = false
     AutoBand.last_wb_leader_name_lower   = nil
     AutoBand.last_wb_player_count        = 0
+    AutoBand.last_populated_wb_count     = 0
     AutoBand.wb_roster_signature         = nil
     AutoBand.wb_roster_snapshot_lookup   = {}
     AutoBand.wb_roster_snapshot_count    = 0
@@ -354,7 +355,9 @@ function AutoBand.init()
 --------------------------------------------------------------------------
     -- A) CORE "SAVED" TABLE & CUSTOM ROLES
     AutoBand.saved               = AutoBand.saved or {}
+    AutoBand.saved.ui_theme = AB_const.UI_THEMES[AB_const.theme_index(AutoBand.saved.ui_theme)].key
     AutoBand.saved.custom_roles  = AutoBand.saved.custom_roles or {}
+    AB_recruitment.init()
     if AutoBand.saved.wbleader_min_members == nil then
         AutoBand.saved.wbleader_min_members = 6
     end
@@ -377,8 +380,12 @@ function AutoBand.init()
     AutoBand.saved.max_healers = AutoBand.saved.max_healers or AB_const.DEFAULT_MAX_HEALERS
     AutoBand.saved.max_dps     = AutoBand.saved.max_dps     or AB_const.DEFAULT_MAX_DPS
 
-    -- Validate that loaded/default roles add up to 24
-    if AutoBand.saved.max_tanks + AutoBand.saved.max_healers + AutoBand.saved.max_dps ~= 24 then
+    local function valid_cap(value)
+        return type(value) == "number" and value >= 0 and value <= 24 and value == math.floor(value)
+    end
+    if not valid_cap(AutoBand.saved.max_tanks) or not valid_cap(AutoBand.saved.max_healers)
+        or not valid_cap(AutoBand.saved.max_dps)
+        or AutoBand.saved.max_tanks + AutoBand.saved.max_healers + AutoBand.saved.max_dps ~= 24 then
         AB_util.print("[Warning] Saved role counts did not sum to 24. Resetting to defaults (" .. AB_const.DEFAULT_MAX_TANKS .. "-" .. AB_const.DEFAULT_MAX_HEALERS .. "-" .. AB_const.DEFAULT_MAX_DPS .. ").")
         AutoBand.saved.max_tanks   = AB_const.DEFAULT_MAX_TANKS
         AutoBand.saved.max_healers = AB_const.DEFAULT_MAX_HEALERS
@@ -440,6 +447,7 @@ function AutoBand.init()
 
     -- E) ICON & SOCIAL PRIORITY
     if AutoBand.saved.displayicon                 == nil then AutoBand.saved.displayicon                 = true                              end
+    if type(AutoBand.saved.show_recruit_button) ~= "boolean" then AutoBand.saved.show_recruit_button = true end
     if AutoBand.saved.right_click_organize_include_templates == nil then AutoBand.saved.right_click_organize_include_templates = false end
     AutoBand.saved.right_click_organize = nil
     AutoBand.saved.middle_click_organize_range = nil
@@ -475,15 +483,16 @@ function AutoBand.init()
     AutoBand.saved.max_rdps = AutoBand.saved.max_rdps or AB_const.DEFAULT_MAX_RDPS
 
     -- Ensure consistency on load: mdps + rdps must sum to the *current* max_dps
-    if AutoBand.saved.max_mdps + AutoBand.saved.max_rdps ~= AutoBand.saved.max_dps then
+    if not valid_cap(AutoBand.saved.max_mdps) or not valid_cap(AutoBand.saved.max_rdps)
+        or AutoBand.saved.max_mdps + AutoBand.saved.max_rdps ~= AutoBand.saved.max_dps then
         AB_util.print("[Warning] Saved mDPS/rDPS counts did not sum to max DPS (" .. AutoBand.saved.max_dps .. "). Resetting mDPS/rDPS based on current max DPS.")
         AutoBand.saved.max_mdps, AutoBand.saved.max_rdps = build_default_dps_weights(AutoBand.saved.max_dps)
     end
 
     -- I) PREFIX & COLOR SETTINGS
-    if AutoBand.saved.prefix_text        == nil then AutoBand.saved.prefix_text        = AB_const.DEFAULT_PREFIX_TEXT       end
-    if AutoBand.saved.prefix_color_name  == nil then AutoBand.saved.prefix_color_name  = AB_const.DEFAULT_PREFIX_COLOR_NAME end
-    if AutoBand.saved.lead_color_name    == nil then AutoBand.saved.lead_color_name    = AB_const.DEFAULT_LEAD_COLOR_NAME   end
+    if type(AutoBand.saved.prefix_text) ~= "string" then AutoBand.saved.prefix_text = AB_const.DEFAULT_PREFIX_TEXT end
+    if type(AutoBand.saved.prefix_color_name) ~= "string" then AutoBand.saved.prefix_color_name = AB_const.DEFAULT_PREFIX_COLOR_NAME end
+    if type(AutoBand.saved.lead_color_name) ~= "string" then AutoBand.saved.lead_color_name = AB_const.DEFAULT_LEAD_COLOR_NAME end
     if AutoBand.saved.prefix_use_guild   == nil then AutoBand.saved.prefix_use_guild   = AB_const.DEFAULT_PREFIX_USE_GUILD  end
 
     -- Validate loaded prefix on init, fallback to default if invalid
@@ -1072,7 +1081,7 @@ function AutoBand.refresh_settings_ui(opts)
 end
 
 -- Event-driven (group/warband/vote lifecycle): re-evaluate only the visible page's
--- action buttons. No per-frame polling; a hidden window does nothing.
+-- action buttons and the optional floating recruitment shortcut.
 function AutoBand.refresh_settings_actions()
     if type(AutoBandWindow) == "table" and type(AutoBandWindow.RefreshActionAvailability) == "function" then
         AutoBandWindow.RefreshActionAvailability()
@@ -1107,18 +1116,90 @@ function AutoBand.mark_template_settings_modified()
     end
 end
 
--- Drop both halves of a pending automatic removal, including a delayed
--- current entry. Manual commands and unrelated policies keep their order.
-local function purge_autokick_commands(rule)
-    local function matches(entry)
-        return entry and entry.source == "autokick" and (not rule or entry.rule == rule)
+local command_queue = {}
+
+-- Check authority again when the delay expires. A normal organize or
+-- scoreboard may continue for an assistant, a distance sort may not.
+function command_queue.allowed(entry)
+    local source = entry.source
+    if source == "organize" or source == "scoreboard" then
+        if AutoBand.is_wb_leader() then return true end
+        return entry.rule ~= "distance" and AutoBand.is_assistant()
     end
-    if matches(AutoBand.cmd_current) then AutoBand.cmd_current = nil end
+    if source == "partynote" or source == "partynote_clear" or source == "leader_recruit"
+        or source == "autokick" or source == "kick" then
+        return AutoBand.is_wb_leader()
+    end
+    return true
+end
+
+function command_queue.prepare(entry)
+    if not command_queue.allowed(entry) then return false end
+    if entry.source == "partynote_clear" and not command_queue.can_clear_note() then return false end
+    if entry.channel_key then
+        -- Slot numbers can change without a notification between two sends.
+        local channel = AB_util.get_chat_channel(entry.channel_key, true)
+        if not channel then return false end
+        local updated, changes = entry.cmd:gsub("^/%d+ ", "/" .. channel.number .. " ", 1)
+        if changes ~= 1 then return false end
+        entry.cmd = updated
+    end
+    return true
+end
+
+-- A command can already be waiting out its delay outside the queue.
+function command_queue.remove_if(matches)
+    local function cancel(entry)
+        if not matches(entry) then return false end
+        -- A canceled heads-up must not generate a later "your spot is safe" tell.
+        if entry.notice_mode then
+            local key = AutoBand.normalize_wb_player_name(entry.target)
+            local state = entry.notice_mode == "rr" and AutoBand.rankreq_pending_notice_state
+                or AutoBand.backfill_notice_state
+            if state and key then state[key] = nil end
+        end
+        return true
+    end
+    if AutoBand.cmd_current and cancel(AutoBand.cmd_current) then AutoBand.cmd_current = nil end
     local queue = AutoBand.cmd_queue
     if not queue then return end
     for i = #queue, 1, -1 do
-        if matches(queue[i]) then table.remove(queue, i) end
+        if cancel(queue[i]) then table.remove(queue, i) end
     end
+end
+
+-- A backfill decision can depend on several rules. Keep the same dependencies
+-- on both the removal and its reason, so either can be canceled before dispatch.
+command_queue.backfill_rules = {
+    role = { autokick_enabled = true, backfill_enabled = true },
+    ["role+rank"] = { autokick_enabled = true, autokick_low_rank_enabled = true, backfill_enabled = true },
+    ["rank-only"] = { autokick_low_rank_enabled = true, backfill_enabled = true },
+    promote = "autokick_enabled",
+    rr = "autokick_low_rank_enabled",
+}
+
+function command_queue.purge_autokick(rule)
+    command_queue.remove_if(function(entry)
+        if entry.source ~= "autokick" then return false end
+        return not rule or entry.rule == rule or (type(entry.rule) == "table" and entry.rule[rule])
+    end)
+end
+
+function AutoBand.cancel_career_commands()
+    command_queue.purge_autokick("enforce_careers")
+end
+
+function command_queue.stop_automatic_party_note()
+    command_queue.remove_if(function(entry) return entry.source == "partynote" end)
+    AutoBand.clear_partynote_if_autoband()
+    AutoBand.party_note_last_text = nil
+    AutoBand.party_note_last_roster_signature = nil
+    AutoBand.party_note_last_alt_signature = nil
+    AutoBand.party_note_last_sent_ticks = PARTYNOTE_SUPPRESS_TICKS
+    AutoBand.party_note_last_check_ticks = PARTYNOTE_VERIFY_TICKS
+    AutoBand.pending_partynote_refresh = 0
+    AutoBand.force_partynote_refresh = false
+    clear_partynote_live_verify_state()
 end
 
 function AutoBand.reset_distance_tracking()
@@ -1131,7 +1212,7 @@ local function set_toggle(flag_name, new_state, opts, label)
     local changed = AutoBand.saved[flag_name] ~= new_state
     AutoBand.saved[flag_name] = new_state
     if changed and not new_state then
-        purge_autokick_commands(flag_name)
+        command_queue.purge_autokick(flag_name)
     end
     if changed and not opts.silent and label then
         AB_util.print(label .. tostring(new_state))
@@ -1270,6 +1351,11 @@ end
 function AutoBand.set_backfill_no_headsups_enabled(new_state, opts)
     local changed = set_toggle("backfill_no_headsups_enabled", new_state, opts, "BackFill no heads-ups: ")
     if changed then
+        if AutoBand.saved.backfill_no_headsups_enabled then
+            command_queue.remove_if(function(entry)
+                return entry.notice_mode and entry.notice_mode ~= "promote" and entry.notice_mode ~= "rr"
+            end)
+        end
         AutoBand.backfill_notice_state = {}
     end
     return changed
@@ -1345,7 +1431,7 @@ function AutoBand.set_autokick_toofar_enabled(new_state, opts)
             AB_util.print("Auto kick too far players: " .. tostring(new_state))
         end
         if not new_state then
-            purge_autokick_commands("autokick_toofar_enabled")
+            command_queue.purge_autokick("autokick_toofar_enabled")
             AutoBand.reset_distance_tracking()
         end
         if not opts.skip_template_dirty then
@@ -1412,13 +1498,28 @@ function AutoBand.template_color_name(v, fallback)
 end
 
 function AutoBand.template_get_layout(template_data)
-    if type(template_data) ~= "table" then
-        return nil
+    if type(template_data) ~= "table" then return nil end
+    local layout = type(template_data.layout) == "table" and template_data.layout or template_data
+    local settings = template_data.settings
+    if settings and settings.enforce_careers == true then return layout end
+    -- A disabled preset can retain its slot choices for later editing. Strip
+    -- only the optional career field from the copy handed to the organizer.
+    local result
+    for gid = 1, AB_const.MAX_WB_GROUPS do
+        for pid, slot in pairs(layout[gid] or {}) do
+            if type(slot) == "table" and slot.careerLine ~= nil then
+                if not result then
+                    result = {}
+                    for i = 1, AB_const.MAX_WB_GROUPS do
+                        result[i] = {}
+                        for k, item in pairs(layout[i] or {}) do result[i][k] = item end
+                    end
+                end
+                result[gid][pid] = { role = slot.role }
+            end
+        end
     end
-    if type(template_data.layout) == "table" then
-        return template_data.layout
-    end
-    return template_data
+    return result or layout
 end
 
 function AutoBand.template_get_settings(template_data)
@@ -1449,6 +1550,8 @@ end
 
 function AutoBand.remember_active_template_selection(name)
     local resolved = AutoBand.normalize_template_selection(name)
+    AutoBand.career_enforcement_paused = nil
+    if resolved ~= AutoBand.template_active_key then AutoBand.cancel_career_commands() end
     AutoBand.template_active_key = resolved
     if type(AutoBand.saved) == "table" then
         AutoBand.saved.active_template_selection = resolved
@@ -1720,6 +1823,7 @@ function AutoBand.apply_template_settings(template_data, opts)
         end
     end
     if saved.min_rank_tank ~= min_rank_tank or saved.min_rank_healer ~= min_rank_healer or saved.min_rank_dps ~= min_rank_dps then
+        command_queue.purge_autokick("autokick_low_rank_enabled")
         if type(AutoBand.set_saved_rank_requirements) == "function" then
             AutoBand.set_saved_rank_requirements(min_rank_tank, min_rank_healer, min_rank_dps, saved)
         else
@@ -1776,7 +1880,11 @@ function AutoBand.apply_template_settings(template_data, opts)
     local prev_alt_speccheck_enabled = saved.alt_speccheck_enabled
     local prev_exclude_realm_healer_alt_spec = saved.exclude_realm_healer_alt_spec
     apply_bool("autonote_enabled", settings.autonote_enabled)
+    local was_updating_note = saved.autopartynote_enabled
     apply_bool("autopartynote_enabled", settings.autopartynote_enabled)
+    if was_updating_note and not saved.autopartynote_enabled then
+        command_queue.stop_automatic_party_note()
+    end
     apply_bool("notify_buffs_enabled", settings.notify_buffs_enabled)
     if settings.restrict_same_race ~= nil then
         if set_toggle("restrict_same_race", settings.restrict_same_race, toggle_opts) then changed = true end
@@ -1865,6 +1973,22 @@ local function count_wb_players()
     return count
 end
 
+-- Use the same raw names as build_roster_signature. An empty snapshot can
+-- mean zoning, so only a populated roster establishes an individual departure.
+function command_queue.forget_departed_members(roster)
+    for name in pairs(toofar) do
+        if not roster[tostring(name)] then
+            toofar[name], toofar_old[name], toofar_not_changed[name] = nil, nil, nil
+        end
+    end
+    for name in pairs(warned) do
+        if not roster[tostring(name)] then warned[name] = nil end
+    end
+    command_queue.remove_if(function(entry)
+        return entry.source == "autokick" and entry.target and not roster[tostring(entry.target)]
+    end)
+end
+
 local function build_roster_signature(wbdata)
     if type(wbdata) ~= "table" then
         return nil, 0
@@ -1911,6 +2035,7 @@ local function build_roster_signature(wbdata)
                 lookup[key] = nil
             end
         end
+        if count > 0 then command_queue.forget_departed_members(lookup) end
         AutoBand.wb_roster_generation = (tonumber(AutoBand.wb_roster_generation) or 0) + 1
         AutoBand.wb_roster_signature = tostring(AutoBand.wb_roster_generation)
     elseif AutoBand.wb_roster_signature == nil then
@@ -2380,6 +2505,7 @@ function AutoBand.clear_rank_requirement_grace()
 end
 
 function AutoBand.arm_rank_requirement_grace()
+    command_queue.purge_autokick("autokick_low_rank_enabled")
     -- Only arm the pause when low-rank enforcement is already live; changing
     -- thresholds while /ab akl is off should not defer enforcement later.
     if not (AutoBand and AutoBand.saved and AutoBand.saved.autokick_low_rank_enabled == true) or
@@ -3228,6 +3354,8 @@ local function load_autoband_module(module_name, file_name)
     return false
 end
 
+if not AB_recruitment then load_autoband_module("AB_recruitment", "AB_recruitment.lua") end
+if not AB_careers then load_autoband_module("AB_careers", "AB_careers.lua") end
 load_autoband_module("AB_realmrank", "AB_realmrank.lua")
 load_autoband_module("AB_stats", "AB_stats.lua")
 
@@ -3529,6 +3657,10 @@ end
 
 local function reset_wb_roster_cache(preserve_arrival)
     purge_warband_commands()
+    AutoBand.pending_search_roles_args = nil
+    AutoBand.pending_search_roles_delay = 0
+    AutoBand.pending_search_roles_attempts = 0
+    tanks_t_old, healers_t_old, dps_t_old, mdps_t_old, rdps_t_old = {}, {}, {}, {}, {}
     AutoBand.pending_group_leave_broadcast = nil
     AutoBand.reset_distance_tracking()
     roles_last = {}
@@ -3536,6 +3668,7 @@ local function reset_wb_roster_cache(preserve_arrival)
     AutoBand.cached_wb = nil
     AutoBand.cache_dirty = true
     AutoBand.last_wb_player_count = 0
+    AutoBand.last_populated_wb_count = 0
     AutoBand.last_wb_leader_name_lower = nil
     AutoBand.need_role_update = false
     AutoBand.wb_roster_signature = nil
@@ -3878,9 +4011,6 @@ local function reset_warband_runtime_after_disable()
     reset_wb_roster_cache()
     AutoBand.need_role_update = false
     AutoBand.role_update_elapsed = 0
-    AutoBand.pending_search_roles_args = nil
-    AutoBand.pending_search_roles_delay = 0
-    AutoBand.pending_search_roles_attempts = 0
     AutoBand.pending_group_leave_broadcast = nil
     AutoBand.pending_partynote_refresh = 0
     AutoBand.force_partynote_refresh = false
@@ -3952,9 +4082,13 @@ function AutoBand.build_promotion_safety_details(count)
             table.insert(details.reenable, command)
         end
     end
-    if count >= 6 then
+    local active = saved.templates and saved.templates[AutoBand.template_active_key]
+    local active_settings = AutoBand.template_get_settings(active) or {}
+    if count >= 6 or active_settings.enforce_careers == true or defaults.enforce_careers == true then
         add("autokick_enabled", "role caps (" .. tostring(saved.max_tanks) .. "-" ..
             tostring(saved.max_healers) .. "-" .. tostring(saved.max_dps) .. ")", "/ab ak")
+    end
+    if count >= 6 then
         add("autokick_low_rank_enabled", "rank requirement", "/ab akl")
     end
     add("autokick_we_wh_enabled", "stealthers autokick", "/ab wewhk")
@@ -3976,13 +4110,19 @@ function AutoBand.OnBattleGroupDataChanged()
     AutoBand.refresh_settings_actions()
 end
 
+function AutoBand.refresh_recruitment_preview()
+    if AutoBandWindow and AutoBandWindow.SelectedTab == AB_const.TABS_RECRUITMENT then
+        AutoBand.refresh_settings_ui()
+    end
+end
+
 function AutoBand.battlegroup_data_changed_core()
     if not AutoBand.is_warband_enabled() then
         return
     end
     local was_in = AutoBand.inWarband
     local was_leader = AutoBand.was_wb_leader
-    local prev_count = AutoBand.last_wb_player_count or 0
+    local prev_count = AutoBand.last_populated_wb_count or 0
     local prev_leader_name_lower = AutoBand.last_wb_leader_name_lower
     AutoBand.cache_dirty = true
     mark_partynote_dirty()
@@ -3995,6 +4135,7 @@ function AutoBand.battlegroup_data_changed_core()
         else
             reset_wb_roster_cache(true)
             clear_warband_purpose()
+            AutoBand.refresh_recruitment_preview()
             return
         end
     end
@@ -4018,6 +4159,7 @@ function AutoBand.battlegroup_data_changed_core()
         wb_count = select(2, build_roster_signature(wbdata))
         AutoBand.last_wb_player_count = wb_count
         if wb_count > 0 then
+            AutoBand.last_populated_wb_count = wb_count
             now_leader = AutoBand.is_wb_leader()
         end
         if GameData and GameData.Player and GameData.Player.name then
@@ -4034,23 +4176,33 @@ function AutoBand.battlegroup_data_changed_core()
         elseif detected_leader_name_lower then
             AutoBand.last_wb_leader_name_lower = detected_leader_name_lower
         end
+        -- PartyUtils may not know the new leader yet. Don't let a later
+        -- promotion restart a disband or revive other privileged commands.
+        if wb_count > 0 and not now_leader then
+            command_queue.remove_if(function(entry) return not command_queue.allowed(entry) end)
+            if AutoBand.pending_group_leave_broadcast == "disband" then
+                AutoBand.pending_group_leave_broadcast = nil
+            end
+        end
         -- A missing roster or leader can be temporary during zoning. Clear the
         -- purpose only once another leader is known and our leader check agrees.
         if wb_count > 0 and not now_leader and self_name_lower and
             detected_leader_name_lower and detected_leader_name_lower ~= self_name_lower then
             if was_leader then
-                purge_autokick_commands()
                 AutoBand.reset_distance_tracking()
             end
             clear_warband_purpose()
         end
     else
         AutoBand.last_wb_player_count = 0
+        AutoBand.last_populated_wb_count = 0
     end
     if AutoBand.inWarband and was_in and not was_leader and now_leader then
         local was_self_leader = prev_leader_name_lower and self_name_lower and prev_leader_name_lower == self_name_lower
         if not was_self_leader then
-            local popup_details = AutoBand.build_promotion_safety_details(prev_count)
+            -- The previous event can be a blank roster during zoning, or the
+            -- old leader may have left as part of this promotion.
+            local popup_details = AutoBand.build_promotion_safety_details(math.max(prev_count, wb_count))
             local disabled = {}
             local reenable = popup_details.reenable
             local normal = AutoBand.saved.normal_template_settings
@@ -4079,7 +4231,7 @@ function AutoBand.battlegroup_data_changed_core()
                     table.insert(reenable_items, "in the GUI (/ab show)")
                     msg = msg .. " Re-enable with " .. join_list_with_conjunction(reenable_items, "or") .. "."
                 end
-                purge_autokick_commands()
+                command_queue.purge_autokick()
                 AB_util.print(msg)
                 AutoBand.refresh_settings_ui()
                 if type(AutoBandWindowLeaderPromotionPopup) == "table"
@@ -4119,6 +4271,10 @@ function AutoBand.battlegroup_data_changed_core()
         end
     end
 
+    if roster_changed or alt_changed or not was_in or was_leader ~= now_leader
+        or prev_leader_name_lower ~= AutoBand.last_wb_leader_name_lower then
+        AutoBand.refresh_recruitment_preview()
+    end
     if roster_changed or alt_changed then
         AutoBand.need_role_update = true
     end
@@ -4548,7 +4704,7 @@ local function refresh_arrival_from_live()
     local wbdata, count = get_wbdata_and_count()
     if wbdata and count and count > 0 then
         AutoBand.update_wb_arrival_tracking(wbdata)
-        return true
+        return true, count
     end
     return false
 end
@@ -4558,6 +4714,41 @@ local function get_arrival_display_name(key, fallback)
         return AutoBand.wb_arrival_meta[key].name
     end
     return fallback or key
+end
+
+-- The editor works on a copy. Compare against both tracking and the current
+-- roster before replacing the order, never issuing a series of partial moves.
+function AutoBand.arrival_snapshot()
+    if not AutoBand.inWarband or not AutoBand.is_warband_enabled() then return {} end
+    if not AutoBand.wb_arrival_order or #AutoBand.wb_arrival_order == 0 then refresh_arrival_from_live() end
+    local copy = {}
+    for i, key in ipairs(AutoBand.wb_arrival_order or {}) do copy[i] = key end
+    return copy
+end
+
+function AutoBand.save_arrival_order(original, draft)
+    if not AutoBand.is_warband_enabled() or not AutoBand.inWarband or not AutoBand.is_wb_leader() then
+        return false, "Only the warband leader can save."
+    end
+    local available, count = refresh_arrival_from_live()
+    if not available or count < 2 then return false, "Waiting for the roster." end
+    local current = AutoBand.wb_arrival_order or {}
+    local changed = "Order changed. Please review the list."
+    if #original ~= #current or #draft ~= #current or #current < 2 then return false, changed end
+    local next_order, remaining = {}, {}
+    for i, key in ipairs(current) do
+        if key ~= original[i] then return false, changed end
+        remaining[key] = true
+    end
+    for i = 1, #current do
+        local key = draft[i]
+        if not remaining[key] then return false, changed end
+        remaining[key] = nil
+        next_order[i] = key
+    end
+    AutoBand.wb_arrival_order = next_order
+    AutoBand.wb_arrival_lookup = build_arrival_lookup(next_order)
+    return true
 end
 
 function AutoBand.cmd_arrival(args)
@@ -4624,6 +4815,7 @@ function AutoBand.cmd_arrival(args)
             refresh_arrival_from_live()
         end
         AB_util.print("Arrival tracking reset from the current roster.")
+        if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
         return
     end
 
@@ -4658,6 +4850,7 @@ function AutoBand.cmd_arrival(args)
         end
         order[idx_a], order[idx_b] = order[idx_b], order[idx_a]
         AutoBand.wb_arrival_lookup = build_arrival_lookup(order)
+        if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
         AB_util.print("Arrival order updated: swapped " .. get_arrival_display_name(key_a, name_a) .. " and " .. get_arrival_display_name(key_b, name_b) .. ".")
         return
     end
@@ -4689,7 +4882,7 @@ function AutoBand.cmd_arrival(args)
         else
             target = tonumber(pos_arg)
         end
-        if not target or target < 1 or target > #order then
+        if not target or target < 1 or target > #order or target ~= math.floor(target) then
             AB_util.print("[error] Position must be between 1 and " .. tostring(#order) .. ".")
             return
         end
@@ -4700,6 +4893,7 @@ function AutoBand.cmd_arrival(args)
         table.remove(order, idx)
         table.insert(order, target, key)
         AutoBand.wb_arrival_lookup = build_arrival_lookup(order)
+        if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
         AB_util.print("Arrival order updated: moved " .. get_arrival_display_name(key, name) .. " to position " .. tostring(target) .. ".")
         return
     end
@@ -5014,13 +5208,8 @@ end
 -- preset is marked modified only when a preset-captured setting actually changed.
 local page_defaults = {}
 
--- Tools: kick checks, advertising, auto-search, partynote, organize messages.
+-- A sidebar reset touches only the settings on that page.
 function page_defaults.tools(s)
-    AutoBand.set_pm_limit(true, AB_const.PM_LIMIT_COUNT, AB_const.PM_LIMIT_SECONDS, AB_const.PM_LIMIT_MINUTES)
-    s.kick_func_enabled = type(s.kick_func_enabled) == "table" and s.kick_func_enabled or {}
-    for fid, value in pairs(AB_const.KICK_FUNC_DEFAULT) do
-        s.kick_func_enabled[fid] = value
-    end
     s.autonote_enabled = AB_const.AUTONOTE
     s.autoform_search_enabled = AB_const.AUTOFORM_SEARCH
     s.search_discord_req_enabled = AB_const.SEARCH_DISCORD_REQ
@@ -5034,11 +5223,13 @@ function page_defaults.tools(s)
     s.print_arrival_notify_tags_enabled = AB_const.PRINT_ARRIVAL_NOTIFY_TAGS
 end
 
--- Templates: cap values and placement (not templates/layout or the default template).
-function page_defaults.templates(s, quiet)
+function page_defaults.templates(s)
     AutoBand.cmd_setroles({ AB_const.DEFAULT_MAX_TANKS, AB_const.DEFAULT_MAX_HEALERS, AB_const.DEFAULT_MAX_DPS }, true)
     s.max_mdps = AB_const.DEFAULT_MAX_MDPS
     s.max_rdps = AB_const.DEFAULT_MAX_RDPS
+end
+
+function page_defaults.placement(s, quiet)
     s.org_algo_mode = AB_const.DEFAULT_ORG_ALGO
     s.org_algo_role = AB_const.DEFAULT_ORG_ROLE
     AutoBand.set_guild_grouping_enabled(AB_const.GUILD_GROUPING_ENABLED, quiet)
@@ -5046,10 +5237,10 @@ function page_defaults.templates(s, quiet)
     s.right_click_organize_include_templates = false
 end
 
--- Config: enforcement, composition checks, rank, backfill, auto-kick, social, chat output.
 function page_defaults.config(s, quiet)
     AutoBand.set_autokick_enabled(AB_const.AUTOKICK, quiet)
     s.dps_weighting_enabled = AB_const.DPS_WEIGHTING_ENABLED
+    s.max_mdps, s.max_rdps = build_default_dps_weights(s.max_dps or AB_const.DEFAULT_MAX_DPS)
     local alt_changed = s.alt_speccheck_enabled ~= AB_const.ALTCHECK or
         s.exclude_realm_healer_alt_spec ~= AB_const.EXCLUDE_REALM_HEALER_ALT_SPEC or
         s.bw_sorc_as_mdps ~= AB_const.BW_SORC_AS_MDPS
@@ -5072,16 +5263,31 @@ function page_defaults.config(s, quiet)
     end
     AutoBand.set_backfill_enabled(AB_const.BACKFILL, quiet)
     AutoBand.set_backfill_no_headsups_enabled(AB_const.BACKFILL_NO_HEADS_UPS, quiet)
+    AutoBand.set_autokick_ignorelist_enabled(AB_const.AUTOKICK_IGNORELIST, quiet)
+    AutoBand.set_autokick_we_wh_enabled(AB_const.AUTOKICK_WE_WH, quiet)
+    AutoBand.set_guild_priority_mode(AB_const.DEFAULT_GUILD_PRIORITY_MODE, quiet)
+    AutoBand.set_friend_priority_mode(AB_const.DEFAULT_FRIEND_PRIORITY_MODE, quiet)
+end
+
+function page_defaults.members(s, quiet)
+    s.kick_func_enabled = type(s.kick_func_enabled) == "table" and s.kick_func_enabled or {}
+    for fid, value in pairs(AB_const.KICK_FUNC_DEFAULT) do
+        s.kick_func_enabled[fid] = value
+    end
     AutoBand.set_autokick_toofar_enabled(AB_const.AUTOKICKTOOFAR, quiet)
     s.toofar_radius_setting = AB_const.DEFAULT_SAVED_TOOFAR_RADIUS_SETTING
     s.autokick_period = AB_const.KICK_PERIOD
     AutoBand.set_autokick_rvrzone_enabled(AB_const.AUTOKICKRVRZONE, quiet)
-    AutoBand.set_autokick_ignorelist_enabled(AB_const.AUTOKICK_IGNORELIST, quiet)
-    AutoBand.set_autokick_we_wh_enabled(AB_const.AUTOKICK_WE_WH, quiet)
     set_toggle("restrict_same_race", AB_const.RESTRICT_RACE, quiet)
     AutoBand.set_use_common_race_names(AB_const.USE_COMMON_RACE_NAMES == true, quiet)
-    AutoBand.set_guild_priority_mode(AB_const.DEFAULT_GUILD_PRIORITY_MODE, quiet)
-    AutoBand.set_friend_priority_mode(AB_const.DEFAULT_FRIEND_PRIORITY_MODE, quiet)
+end
+
+function page_defaults.recruitment()
+    AB_recruitment.reset()
+end
+
+function page_defaults.chat(s)
+    AutoBand.set_pm_limit(true, AB_const.PM_LIMIT_COUNT, AB_const.PM_LIMIT_SECONDS, AB_const.PM_LIMIT_MINUTES)
     s.prefix_text = AB_const.DEFAULT_PREFIX_TEXT
     s.prefix_color_name = AB_const.DEFAULT_PREFIX_COLOR_NAME
     s.prefix_use_guild = AB_const.DEFAULT_PREFIX_USE_GUILD
@@ -5107,7 +5313,7 @@ function page_defaults.realm(s)
     AutoBand.set_wbleader_tell_alert_enabled(false, { silent = true, skip_gui_refresh = true })
 end
 
-AutoBand.SETTINGS_PAGES = { "templates", "tools", "config", "realm" }
+AutoBand.SETTINGS_PAGES = { "tools", "members", "templates", "config", "placement", "recruitment", "chat", "realm" }
 
 function AutoBand.reset_settings_page(page)
     local reset = page_defaults[page]
@@ -5287,6 +5493,9 @@ function AutoBand.update(elapsed)
             local order_len = AutoBand.wb_arrival_order and #AutoBand.wb_arrival_order or 0
             if order_len == 0 and (AutoBand.pending_arrival_seed_attempts or 0) < ARRIVAL_SEED_MAX_ATTEMPTS then
                 refresh_arrival_from_live()
+                if AutoBandWindowArrivals and AutoBand.wb_arrival_order and #AutoBand.wb_arrival_order > 0 then
+                    AutoBandWindowArrivals.Refresh()
+                end
             end
         end
     end
@@ -5310,10 +5519,9 @@ function AutoBand.update(elapsed)
             AB_util.debug(tostring(AutoBand.cmd_current.cmd))
         end
         -- Final gate: the entry may have been inserted directly or changed since queueing.
-        local source = AutoBand.cmd_current.source
-        if (source == "autokick" or source == "kick") and not AutoBand.is_wb_leader() then
+        if not command_queue.prepare(AutoBand.cmd_current) then
             AutoBand.cmd_current = nil
-            AutoBand.pending_group_leave_broadcast = nil
+            AutoBand.maybe_broadcast_group_leave()
             return
         end
         if pm_block.is_blocked(AutoBand.cmd_current.cmd) then
@@ -5468,7 +5676,8 @@ function AutoBand.cmd_custom_role(args)
 end
 
 -- Queue a chat/game command for AutoBand.update(); disabled warband mode rejects live command work.
-function AutoBand.enqueue_command(cmd, ticks, callback, source, rule)
+function AutoBand.enqueue_command(cmd, ticks, callback, source, rule, target, notice_mode, channel_key)
+    if source == "organize" and AutoBand.debugon then return false end
     if AutoBand.is_warband_enabled and not AutoBand.is_warband_enabled() then
         if AutoBand.warband_disabled_enqueue_warned ~= true then
             AB_util.print("AutoBand warband features are disabled. Queued warband command ignored; use /ab enable first.")
@@ -5487,13 +5696,16 @@ function AutoBand.enqueue_command(cmd, ticks, callback, source, rule)
         ["ticks"] = ticks,
         ["callback"] = callback,
         ["source"] = source,
-        ["rule"] = rule
+        ["rule"] = rule,
+        ["target"] = target,
+        ["notice_mode"] = notice_mode,
+        ["channel_key"] = channel_key
     })
     return true
 end
 
-function AutoBand.queue_group_leave_broadcast()
-    AutoBand.pending_group_leave_broadcast = true
+function AutoBand.queue_group_leave_broadcast(reason)
+    AutoBand.pending_group_leave_broadcast = reason or true
     -- Once leave/disband is pending, suppress background note refresh work so
     -- it cannot recreate the listing note before GROUP_LEAVE fires.
     AutoBand.pending_partynote_refresh = 0
@@ -5509,7 +5721,9 @@ function AutoBand.maybe_broadcast_group_leave()
     if AutoBand.cmd_current ~= nil or #AutoBand.cmd_queue > 0 then
         return
     end
+    local disband = AutoBand.pending_group_leave_broadcast == "disband"
     AutoBand.pending_group_leave_broadcast = nil
+    if disband and not AutoBand.is_wb_leader() then return end
     if type(BroadcastEvent) ~= "function" then
         return
     end
@@ -5552,9 +5766,9 @@ function AutoBand.enqueue_kick(player_name, msg_reason, source, rule)
         -- Use the helper function to get the current prefix format for the tell message
         local prefix_raw_wspace = AutoBand.GetFormattedPrefixRaw(true)
         AutoBand.enqueue_command("/tell " .. tostring(player_name) ..
-            " " .. prefix_raw_wspace .. "You were removed from the warband since " .. msg_reason, nil, nil, source, rule)
+            " " .. prefix_raw_wspace .. "You were removed from the warband since " .. msg_reason, nil, nil, source, rule, player_name)
     end
-    AutoBand.enqueue_command(command, nil, nil, source, rule)
+    AutoBand.enqueue_command(command, nil, nil, source, rule, player_name)
     if msg_reason then
         AB_util.print(L"Kicking " .. player_name .. L" (reason: " .. towstring(msg_reason) .. L")")
     else
@@ -5796,6 +6010,7 @@ function AutoBand.build_promotion_safety_popup_preview_details(player_count)
 end
 
 function AutoBand.is_assistant()
+    if not (GameData and GameData.Player and GameData.Player.isWarbandAssistant == true) then return false end
     local wb_obj = AutoBand.get_wb() -- Get current group/wb data
     if not wb_obj or type(wb_obj.foreach_player) ~= "function" then
         return false
@@ -5810,7 +6025,7 @@ function AutoBand.is_assistant()
     if i == 0 then
         return false -- Can't be assistant if not in a group
     end
-    return GameData and GameData.Player and GameData.Player.isWarbandAssistant == true
+    return true
 end
 
 function AutoBand.get_current_toofar_distance()
@@ -6266,15 +6481,7 @@ function AutoBand.cmd_toggle_partynote(_args)
     AB_util.print("Auto update /partynote: " .. tostring(AutoBand.saved.autopartynote_enabled))
     AutoBand.mark_template_settings_modified()
     if not AutoBand.saved.autopartynote_enabled then
-        AutoBand.clear_partynote_if_autoband()
-        AutoBand.party_note_last_text = nil
-        AutoBand.party_note_last_roster_signature = nil
-        AutoBand.party_note_last_alt_signature = nil
-        AutoBand.party_note_last_sent_ticks = PARTYNOTE_SUPPRESS_TICKS
-        AutoBand.party_note_last_check_ticks = PARTYNOTE_VERIFY_TICKS
-        AutoBand.pending_partynote_refresh = 0
-        AutoBand.force_partynote_refresh = false
-        clear_partynote_live_verify_state()
+        command_queue.stop_automatic_party_note()
     end
     AutoBand.refresh_settings_ui()
 end
@@ -6399,7 +6606,10 @@ function AutoBand.cmd_dump(args)
         return
     end
     local wb = AB_wb:new()
-    wb:load_from_wbdata()
+    if not pcall(wb.load_from_wbdata, wb) then
+        AB_util.print("[Error] Could not read the warband for this dump.")
+        return
+    end
     AutoBand.saved.dumped_wb = wb
     AutoBand.saved.default_dump = args[1]
     AutoBand.saved.dumps[args[1]] = wb
@@ -6422,6 +6632,7 @@ function AutoBand.cmd_kick_toofar(_args)
         return
     end
     local wb_obj = AutoBand.get_wb()
+    if not wb_obj then return end
     local current_toofar_distance = AutoBand.get_current_toofar_distance() -- Get dynamic distance
     local kicked_count = 0
     local exempt_count = 0
@@ -6462,6 +6673,7 @@ end
 
 function AutoBand.cmd_list_toofar(_args)
   local wb_obj = AutoBand.get_wb()
+  if not wb_obj then return end
   local current_toofar_distance = AutoBand.get_current_toofar_distance() -- Get dynamic distance
   local listed_count = 0
 
@@ -7030,6 +7242,7 @@ function AutoBand.group_leave_core()
     AutoBand.suppressCounter = 0
     reset_wb_roster_cache()
     clear_warband_purpose()
+    AutoBand.refresh_recruitment_preview()
 end
 
 local function next_social_priority_mode(current_mode)
@@ -7157,6 +7370,7 @@ end
 function AutoBand.cmd_save_template(args)
     local name = args[1]
     if not AutoBand.valid_template_name(name) then return end
+    if name == AutoBand.template_active_key then AutoBand.cancel_career_commands() end
     AutoBand.saved.templates[name] = AutoBand.build_template_snapshot(AB_template.from_wb(AutoBand.get_wb()))
     AB_util.print("Template '" .. name .. "' saved.")
 end
@@ -7444,6 +7658,14 @@ function AutoBand.ShowIconOrganizeMenu(options)
         end, false, menuId)
     end
 
+    -- Tools can be hidden and its button state stale. The click handler checks again.
+    local tools = AutoBandWindowTools
+    local search
+    if tools and type(tools.CanManualSearch) == "function" and tools.CanManualSearch() then
+        search = tools.OnSearchRoleButton
+    end
+    AutoBand_L_AddContextMenuItem(L"Manual Search", search, search == nil, menuId)
+
     AutoBand_L_FinalizeContextMenu(menuId)
     return true
 end
@@ -7525,11 +7747,18 @@ function AutoBand.OnIconMouseLeave()
 end
 
 function AutoBand.cmd_list_dump(_args)
-    if (AutoBand.saved.dumped_wb ~= nil) then
+    if AutoBand.saved.dumped_wb and AutoBand.saved.default_dump then
         AB_util.print("[AutoBand] default dump " .. AutoBand.saved.default_dump)
     end
-    for tname in pairs(AutoBand.saved.dumps) do
-        AB_util.print(tname)
+    local names = {}
+    for name in pairs(AutoBand.saved.dumps) do names[#names + 1] = name end
+    table.sort(names, function(a, b)
+        local left, right = a:lower(), b:lower()
+        if left == right then return a < b end
+        return left < right
+    end)
+    for _, name in ipairs(names) do
+        AB_util.print(name)
     end
 end
 
@@ -7542,7 +7771,11 @@ function AutoBand.cmd_load_dump(args)
         AutoBand.saved.default_dump = args[1]
         AutoBand.saved.dumped_wb = AutoBand.saved.dumps[AutoBand.saved.default_dump]
     end
-    AB_util.print("[AutoBand] Default dump set: " .. AutoBand.saved.default_dump)
+    if AutoBand.saved.default_dump then
+        AB_util.print("[AutoBand] Default dump set: " .. AutoBand.saved.default_dump)
+    else
+        AB_util.print("[Error] No dump selected.")
+    end
 end
 
 function AutoBand.cmd_dump_from_template(args)
@@ -7566,11 +7799,11 @@ function AutoBand.auto_kick_toofar()
         return
     end
     local wb_obj = AutoBand.get_wb()
+    if not wb_obj then return end
     local prefix_raw_wspace = AutoBand.GetFormattedPrefixRaw(true)
     local current_toofar_distance = AutoBand.get_current_toofar_distance() -- Get dynamic distance
     local guild_member_set, friend_member_set = get_toofar_social_priority_membership_sets(AutoBand.saved)
     local mp_lookup = BuildMapPointLookup()
-    local warn_names = {}
 
     local function clear_toofar_tracking(player_name)
         toofar[player_name] = nil
@@ -7594,12 +7827,14 @@ function AutoBand.auto_kick_toofar()
                     else
                         toofar[player.name] = 1
                     end
-                    if (toofar[player.name] == 6) then -- Initial warning
-                        if not warned[player.name] then
-                            if not AutoBand.is_player_ignored(tostring(player.name)) then
-                                warn_names[#warn_names + 1] = tostring(player.name)
-                            end
-                            warned[player.name] = true
+                    if toofar[player.name] == 6 and not warned[player.name] then
+                        warned[player.name] = true
+                        local name = tostring(player.name)
+                        if not AutoBand.is_player_ignored(name) then
+                            AutoBand.enqueue_command("/tell " .. name .. " " .. prefix_raw_wspace ..
+                                "You are too far from leader (current max: " .. current_toofar_distance ..
+                                " units), you will be removed in " .. (AutoBand.saved.autokick_period * 60 - 30) ..
+                                " sec! Follow the leader PLEASE!", nil, nil, "autokick", "autokick_toofar_enabled", player.name)
                         end
                     end
                     if (toofar[player.name] > (AutoBand.saved.autokick_period * 12)) then -- Kick condition
@@ -7612,19 +7847,6 @@ function AutoBand.auto_kick_toofar()
             end
         end
     )
-
-    -- Warnings go to warband chat, one line per pass naming everyone warned: since the
-    -- 2026-10-29 RoR patch the server limits starting tells with many different
-    -- players. Kick reasons stay tells, because a kicked player no longer reads /wb.
-    if #warn_names > 0 then
-        local warn_lines = AB_util.build_name_list_lines("/wb " .. prefix_raw_wspace ..
-            "You are too far from leader (current max: " .. current_toofar_distance .. " units), you will be removed in " ..
-            (AutoBand.saved.autokick_period * 60 - 30) ..
-            " sec! Follow the leader PLEASE: ", warn_names, AB_const.CHAT_LINE_MAX_LEN)
-        for i = 1, #warn_lines do
-            AutoBand.enqueue_command(warn_lines[i], nil, nil, "autokick", "autokick_toofar_enabled")
-        end
-    end
 
     for i_key, v_val in pairs(toofar) do
         local old_val = toofar_old[i_key]
@@ -7868,7 +8090,7 @@ local function ensure_backfill_notice_state()
     return AutoBand.backfill_notice_state
 end
 
-local function enqueue_backfill_notice(player_name, msg_text)
+local function enqueue_backfill_notice(player_name, msg_text, mode, career_rule)
     if not player_name or not msg_text or msg_text == "" then
         return
     end
@@ -7876,7 +8098,10 @@ local function enqueue_backfill_notice(player_name, msg_text)
         return
     end
     local prefix_raw_wspace = AutoBand.GetFormattedPrefixRaw(true)
-    AutoBand.enqueue_command("/tell " .. tostring(player_name) .. " " .. prefix_raw_wspace .. msg_text, nil, nil, "autokick")
+    -- The RR confirmation callback has no backfill mode.
+    mode = mode or "rr"
+    AutoBand.enqueue_command("/tell " .. tostring(player_name) .. " " .. prefix_raw_wspace .. msg_text,
+        nil, nil, "autokick", career_rule or command_queue.backfill_rules[mode], player_name, mode)
 end
 
 local function build_promote_source_text(promote_guild, promote_friend)
@@ -7891,6 +8116,9 @@ local function build_promote_source_text(promote_guild, promote_friend)
 end
 
 local function build_risk_warning_message(risk)
+    if risk and risk.career and not risk.below_rank then
+        return "Heads up: this spot is reserved for " .. risk.career .. ". You may be removed as the warband fills."
+    end
     if risk and risk.mode == "promote" then
         local role_label = tostring((risk and risk.role_label) or "role")
         local source_text = build_promote_source_text(risk and risk.promote_guild == true, risk and risk.promote_friend == true)
@@ -7955,12 +8183,13 @@ local function sync_backfill_notice_state(live_members_by_key, at_risk_by_key, p
                     local warned = prev and prev.warned == true
                     if (risk.warn ~= false) and not warned then
                         local warning_message = build_risk_warning_message(risk)
-                        enqueue_backfill_notice(player_name, warning_message)
+                        enqueue_backfill_notice(player_name, warning_message, risk.mode, risk.career_rule)
                         warned = true
                     end
                     state[key] = {
                         at_risk = true,
                         mode = risk.mode,
+                        career_rule = risk.career_rule,
                         role_label = risk.role_label,
                         warned = warned == true,
                         promote_guild = risk.promote_guild == true,
@@ -7976,7 +8205,7 @@ local function sync_backfill_notice_state(live_members_by_key, at_risk_by_key, p
                 if prev and prev.at_risk == true and prev.warned == true and not is_backfill_heads_up_suppressed(prev) then
                     local current_state = live_member_state_by_key and live_member_state_by_key[key]
                     local safe_message = build_risk_safe_message(prev, current_state)
-                    enqueue_backfill_notice(player_name, safe_message)
+                    enqueue_backfill_notice(player_name, safe_message, prev.mode, prev.career_rule)
                 end
                 state[key] = nil
             end
@@ -8030,9 +8259,9 @@ end
 -- needs Rank requirement, and is hidden when all three rank requirements are the
 -- fixed T2 floor of 16 while the actual WB leader is CR 16+, since that bar admits
 -- everyone who can join.
-function AutoBand.should_show_backfill_marker(wb)
+function AutoBand.should_show_backfill_marker(wb, settings)
     local T2_FLOOR = 16
-    local saved = AutoBand.saved or {}
+    local saved = settings or AutoBand.saved or {}
     if saved.backfill_enabled ~= true then
         return false
     end
@@ -8052,8 +8281,8 @@ function AutoBand.should_show_backfill_marker(wb)
     return true
 end
 
-function AutoBand.build_search_backfill_suffix(_saved, wb)
-    if AutoBand.should_show_backfill_marker(wb) then
+function AutoBand.build_search_backfill_suffix(saved, wb)
+    if AutoBand.should_show_backfill_marker(wb, saved) then
         return " - BackFill active"
     end
     return ""
@@ -8069,6 +8298,7 @@ local function sort_backfill_candidates(candidates, prioritize_below_rank)
             end
         end
 
+        if a.social_rank ~= b.social_rank then return a.social_rank < b.social_rank end
         local a_idx = a.arrival_idx or -1
         local b_idx = b.arrival_idx or -1
         if a_idx ~= b_idx then
@@ -8152,6 +8382,7 @@ local function select_backfill_state_to_trim(role_states, rank_mode_active)
     local selected_surplus = 0
     for _, state in ipairs(role_states or {}) do
         local surplus = (tonumber(state.current_count) or 0) - (tonumber(state.max_allowed) or 0)
+        surplus = surplus + (state.career_missing or 0)
         if surplus > 0 then
             if not selected_surplus_state or surplus > selected_surplus then
                 selected_surplus_state = state
@@ -8227,11 +8458,18 @@ local function player_has_social_priority_rank_exemption(player_name, social_con
            (friend_match and social_priority_mode_grants_rank_exemption(social_context.friend_mode))
 end
 
-local function build_wb_roster_need_summary(wb, saved)
+local function build_wb_roster_need_summary(wb, saved, career_mode, preview_fields, sample)
     if not wb or not saved then
         return nil
     end
 
+    local careers
+    if sample then
+        if sample.layout then careers = AB_careers.preview_plan(sample.layout, saved, sample.faction) end
+    elseif career_mode then
+        careers = AB_careers.active(saved)
+    end
+    local ignored = careers and not sample and saved.autokick_ignorelist_enabled and AutoBand.get_ignore_membership_set_ref()
     local summary = {
         tanks = 0,
         healers = 0,
@@ -8261,7 +8499,7 @@ local function build_wb_roster_need_summary(wb, saved)
     summary.use_dps_weighting_for_message = saved.autokick_enabled and saved.dps_weighting_enabled
 
     wb:foreach_player(function(_, player)
-        if not player then
+        if not player or (careers and not sample and AB_careers.excluded(player, saved, ignored)) then
             return
         end
 
@@ -8271,6 +8509,7 @@ local function build_wb_roster_need_summary(wb, saved)
             required_rank = AutoBand.normalize_rank_requirement_value(required_rank, 0)
             local rank_state = AutoBand.get_rank_requirement_status_for_player(player, required_rank, {
                 treat_unknown_rr_as_below = true,
+                read_only = preview_fields,
             })
             below_required = rank_state and rank_state.below_required == true
             if below_required and player_has_social_priority_rank_exemption(player.name, social_context) then
@@ -8281,6 +8520,9 @@ local function build_wb_roster_need_summary(wb, saved)
             end
         end
 
+        if careers then
+            AB_careers.observe(careers, player, below_required, nil, AutoBand.is_addon_user_kick_target(player.name))
+        end
         if player.role == AB_const.TANK then
             summary.tanks = summary.tanks + 1
             if not below_required then
@@ -8304,6 +8546,7 @@ local function build_wb_roster_need_summary(wb, saved)
         end
     end)
 
+    if careers then summary.careers = AB_careers.resolve(careers) end
     summary.total_players = summary.tanks + summary.healers + summary.mdpss + summary.rdpss
     summary.dpss = summary.mdpss + summary.rdpss
     summary.qualified_dpss = summary.qualified_mdpss + summary.qualified_rdpss
@@ -8399,8 +8642,10 @@ function AutoBand.get_backfill_route_members(wb_obj)
     local saved = AutoBand.saved or {}
     local wb_player_count = 0
 
+    local careers = AB_careers.active(saved)
+    local ignored = careers and saved.autokick_ignorelist_enabled and AutoBand.get_ignore_membership_set_ref()
     local social_context = nil
-    if rank_mode_active then
+    if rank_mode_active or careers then
         social_context = build_rank_social_priority_context(saved)
     end
 
@@ -8424,7 +8669,7 @@ function AutoBand.get_backfill_route_members(wb_obj)
     local tank_rank, healer_rank, dps_rank = AutoBand.get_effective_saved_rank_requirements()
 
     wb_obj:foreach_player(function(_gid, player)
-        if not player or not player.name then
+        if not player or not player.name or (careers and AB_careers.excluded(player, saved, ignored)) then
             return
         end
 
@@ -8445,11 +8690,23 @@ function AutoBand.get_backfill_route_members(wb_obj)
             if below_rank and player_has_social_priority_rank_exemption(player.name, social_context) then
                 below_rank = false
             end
-	        local arrival_idx = AutoBand.get_arrival_index(player.name)
+            local arrival_idx = AutoBand.get_arrival_index(player.name)
+            local social_rank, is_leader
+            if careers then
+                is_leader = AutoBand.is_addon_user_kick_target(player.name)
+                if is_leader then below_rank = false end
+                local priority = AutoBand.get_effective_social_priority_mode(player.name,
+                    social_context.guild_member_set, social_context.friend_member_set, social_context.container)
+                social_rank = get_social_priority_mode_trim_rank(priority)
+                AB_careers.observe(careers, player, below_rank, social_rank, is_leader)
+            end
 
 	        local entry = {
 	            key = key,
 	            name = display_name,
+                raw_name = player.name,
+                is_leader = is_leader,
+                social_rank = social_rank,
 	            arrival_idx = arrival_idx,
 	            below_rank = below_rank,
 	            required_metric = rank_state.required_metric,
@@ -8514,15 +8771,18 @@ function AutoBand.get_backfill_route_members(wb_obj)
     end
 
     if role_mode_active then
+        careers = AB_careers.resolve(careers)
         local role_states = {
             {
                 members = tanks_members,
+                career_missing = careers and careers.missing.tank,
                 max_allowed = tonumber(saved.max_tanks) or 0,
                 current_count = tanks,
                 qualified_count = qualified_tanks
             },
             {
                 members = healers_members,
+                career_missing = careers and careers.missing.healer,
                 max_allowed = tonumber(saved.max_healers) or 0,
                 current_count = healers,
                 qualified_count = qualified_healers
@@ -8532,12 +8792,14 @@ function AutoBand.get_backfill_route_members(wb_obj)
         if saved.dps_weighting_enabled then
             role_states[#role_states + 1] = {
                 members = mdps_members,
+                career_missing = careers and careers.missing.mdps,
                 max_allowed = tonumber(saved.max_mdps) or 0,
                 current_count = mdpss,
                 qualified_count = qualified_mdpss
             }
             role_states[#role_states + 1] = {
                 members = rdps_members,
+                career_missing = careers and careers.missing.rdps,
                 max_allowed = tonumber(saved.max_rdps) or 0,
                 current_count = rdpss,
                 qualified_count = qualified_rdpss
@@ -8545,6 +8807,7 @@ function AutoBand.get_backfill_route_members(wb_obj)
         else
             role_states[#role_states + 1] = {
                 members = dps_members,
+                career_missing = careers and careers.missing.dps,
                 max_allowed = tonumber(saved.max_dps) or 0,
                 current_count = dpss,
                 qualified_count = qualified_dpss
@@ -8555,7 +8818,7 @@ function AutoBand.get_backfill_route_members(wb_obj)
         local missing_role_type_count = 0
         for _, state in ipairs(role_states) do
             local need = compute_role_backfill_need_count(state.current_count, state.qualified_count, state.max_allowed, rank_mode_active)
-            if need > 0 then
+            if need > 0 or state.career_missing then
                 missing_role_type_count = missing_role_type_count + 1
             end
         end
@@ -8579,11 +8842,13 @@ function AutoBand.get_backfill_route_members(wb_obj)
 
             local candidates = {}
             for _, member in ipairs(selected_state.members or {}) do
-                if member and member.key and not selected_lookup[member.key] then
+                if member and member.key and not member.is_leader and not selected_lookup[member.key]
+                    and not (careers and careers.reserved[member.raw_name]) then
                     if not blocked_required_slot or member.below_rank == true then
                         candidates[#candidates + 1] = {
                             key = member.key,
                             name = member.name,
+                            social_rank = member.social_rank,
                             arrival_idx = member.arrival_idx,
                             below_rank = member.below_rank,
                             required_metric = member.required_metric,
@@ -8702,11 +8967,13 @@ function AutoBand.auto_kick()
   local wb_obj = AutoBand.get_wb()
   if not wb_obj then AB_util.print("AutoKick: Could not get Warband Object."); return false end -- Safety check
 
+  local careers = ak_enabled and AB_careers.active(AutoBand.saved)
+  local leader_name
   local pending_kicks = {} -- one decision per player
   local pending_kick_count = 0
 
   local function mark_pending_kick(player_name, reason, rule)
-    if not player_name or pending_kicks[player_name] then
+    if not player_name or player_name == leader_name or pending_kicks[player_name] then
       return false
     end
     pending_kicks[player_name] = { reason = reason, rule = rule }
@@ -8883,6 +9150,7 @@ function AutoBand.auto_kick()
   end
 
   local function add_role_candidate(role_key, candidate)
+    if candidate.name == leader_name then return end
     local state = get_role_candidate_state(role_key)
     if not state then
       return
@@ -8924,6 +9192,7 @@ function AutoBand.auto_kick()
       local candidate = candidates[i]
       local candidate_name = candidate and candidate.name
       if candidate_name and not pending_kicks[candidate_name] and
+         not (careers and careers.reserved[candidate_name]) and
          (not require_below_rank or candidate.below_rank == true) and
          (not skip_lookup or not skip_lookup[candidate_name]) then
         return candidate
@@ -8981,7 +9250,9 @@ function AutoBand.auto_kick()
       -- Ensure player.name exists before proceeding (safety)
       if not player or not player.name then return end
       local player_name = player.name -- Cache for pending_kicks key
-        local player_name_key, player_display_name = AutoBand.normalize_wb_player_name(player_name)
+      local player_name_key, player_display_name = AutoBand.normalize_wb_player_name(player_name)
+      -- Count the leader's slot, but never spend a removal on the leader.
+      if self_key and player_name_key == self_key then leader_name = player_name end
       local leader_race = AutoBand.race  -- Get leader's race
       local race_ok = AutoBand.raceDetermined -- Check if leader's race is known
       wb_player_count = wb_player_count + 1
@@ -9025,7 +9296,7 @@ function AutoBand.auto_kick()
 	        player_required_metric[player_name] = required_metric
 	        is_below_required_rank = rank_state.below_required == true
 	        rank_is_unknown = rank_state.rr_unknown == true
-	          if rank_candidacy_exempt then
+	          if rank_candidacy_exempt or player_name == leader_name then
 	            is_below_required_rank = false
 	            rank_is_unknown = false
 	          end
@@ -9097,6 +9368,10 @@ function AutoBand.auto_kick()
 	          mark_pending_kick(player_name, "you are on my ignore list.", "autokick_ignorelist_enabled")
 	        end
 	      end
+
+      if careers and not pending_kicks[player_name] then
+          AB_careers.observe(careers, player, is_below_required_rank, social_mode_rank, player_name == leader_name)
+      end
 
 	      -- Rank-only backfill (no role enforcement): keep a small fixed number of slots open.
 	      if rank_only_backfill_enabled and not pending_kicks[player_name] and is_below_required_rank then
@@ -9174,6 +9449,7 @@ function AutoBand.auto_kick()
     end
   )
 
+  if careers then careers = AB_careers.resolve(careers) end
   if ak_enabled then
     local needed_parts = {}
     local needed_join_roles = {}
@@ -9321,7 +9597,8 @@ function AutoBand.auto_kick()
       local missing_role_type_count = 0
       for _, state in ipairs(role_states) do
         local need = compute_role_backfill_need_count(state.current_count, state.qualified_count, state.max_allowed, backfill_rank_enabled)
-        if need > 0 then
+        if careers then state.career_missing = careers.missing[state.role_name_singular] end
+        if need > 0 or state.career_missing then
           missing_role_type_count = missing_role_type_count + 1
         end
       end
@@ -9395,7 +9672,14 @@ function AutoBand.auto_kick()
 	        end
 
 	        local kick_reason = build_backfill_kick_reason(candidate, selected_state.role_name_singular, blocked_required_slot)
-	        if not mark_pending_kick(candidate.name, kick_reason, "autokick_enabled") then
+	        local rules = backfill_rank_enabled and command_queue.backfill_rules["role+rank"] or command_queue.backfill_rules.role
+            if careers then
+                rules = backfill_rank_enabled and AB_careers.rank_backfill_rule or AB_careers.backfill_rule
+                if selected_state.career_missing and not candidate.below_rank then
+                    kick_reason = AB_careers.reason(careers, selected_state.role_name_singular)
+                end
+            end
+	        if not mark_pending_kick(candidate.name, kick_reason, rules) then
 	          break
 	        end
 
@@ -9419,6 +9703,7 @@ function AutoBand.auto_kick()
             max_allowed = state.max_allowed,
             current_count = state.current_count,
             qualified_count = state.qualified_count,
+            career_missing = state.career_missing,
             role_name_singular = state.role_name_singular
           }
         end
@@ -9454,6 +9739,8 @@ function AutoBand.auto_kick()
 	          end
 		          mark_backfill_risk(preview_candidate.name, {
 		            mode = backfill_rank_enabled and "role+rank" or "role",
+                    career = preview_state.career_missing and AB_careers.next_career(careers, preview_state.role_name_singular),
+                    career_rule = careers and (backfill_rank_enabled and AB_careers.rank_backfill_rule or AB_careers.backfill_rule),
 		            role_label = role_to_backfill_message_label(preview_state.role_name_singular),
 		            needed_roles_text = backfill_needed_roles_text,
 		            needed_roles_join_text = backfill_needed_join_roles_text,
@@ -9487,6 +9774,12 @@ function AutoBand.auto_kick()
       local function mark_excess_roles(role_table, old_role_table, max_allowed, role_name_plural, role_name_singular, current_count_ref)
         local current_count = current_count_ref[1]
         local kicked_count = 0 -- How many we mark in this function call
+        local role_key = careers and string.lower(role_name_singular)
+        local use_careers = careers and careers.requested[role_key]
+        if use_careers then
+            max_allowed = max_allowed - (careers.missing[role_key] or 0)
+        end
+        local rule = use_careers and AB_careers.hard_rule or "autokick_enabled"
 
         local function was_in_old_role(player_key)
           return old_role_table and old_role_table[player_key] ~= nil or false
@@ -9513,7 +9806,7 @@ function AutoBand.auto_kick()
             local off_candidates = {}
 
             for key, candidate_social_mode in pairs(role_table or {}) do
-              if not pending_kicks[key] then
+              if key ~= leader_name and not pending_kicks[key] and not (careers and careers.reserved[key]) then
                 local social_rank = get_social_priority_mode_trim_rank(candidate_social_mode)
                 if social_rank <= SOCIAL_PRIORITY_MODE_ORDER[AB_const.SOCIAL_PRIORITY_MODE_OFF] then
                   off_candidates[#off_candidates + 1] = {
@@ -9550,7 +9843,7 @@ function AutoBand.auto_kick()
 	                local candidate = off_candidates[i]
 	                local kick_target = candidate and candidate.name
 	                if kick_target and not pending_kicks[kick_target] then
-	                  if mark_pending_kick(kick_target, kick_reason, "autokick_enabled") then
+	                  if mark_pending_kick(kick_target, kick_reason, rule) then
 	                    kicked_count = kicked_count + 1
 	                  end
 	                end
@@ -9559,13 +9852,13 @@ function AutoBand.auto_kick()
 	            end
 	          end
 
-          -- Build candidate list for the non-backfill overflow path: only newly-added players
-          -- for this role are eligible here.
+          -- A requested career can replace a filler already in the roster.
+          -- Ordinary hard caps still consider only newcomers.
           local candidates = {}
           local highest_social_rank = 0
           for key, candidate_social_mode in pairs(role_table or {}) do
-            if not pending_kicks[key] then -- Only consider if not already marked for other reasons
-              if not was_in_old_role(key) then
+            if key ~= leader_name and not pending_kicks[key] and not (careers and careers.reserved[key]) then
+              if use_careers or not was_in_old_role(key) then
                 local social_rank = get_social_priority_mode_trim_rank(candidate_social_mode)
                 if social_rank > highest_social_rank then
                   highest_social_rank = social_rank
@@ -9612,7 +9905,10 @@ function AutoBand.auto_kick()
 	                  kick_reason = kick_reason .. " (social priority)."
 	                end
 
-	                if mark_pending_kick(kick_target, kick_reason, "autokick_enabled") then
+                    if use_careers and careers.missing[role_key] then
+                        kick_reason = AB_careers.reason(careers, role_key)
+                    end
+	                if mark_pending_kick(kick_target, kick_reason, rule) then
 	                  kicked_count = kicked_count + 1
 	                  players_to_kick_count = players_to_kick_count - 1
 	                end
@@ -9637,7 +9933,8 @@ function AutoBand.auto_kick()
           local newest_off = nil
           for key, candidate_social_mode in pairs(new_old_table) do
             local social_rank = get_social_priority_mode_trim_rank(candidate_social_mode)
-            if social_rank <= SOCIAL_PRIORITY_MODE_ORDER[AB_const.SOCIAL_PRIORITY_MODE_OFF] then
+            if key ~= leader_name and not (careers and careers.reserved[key])
+                and social_rank <= SOCIAL_PRIORITY_MODE_ORDER[AB_const.SOCIAL_PRIORITY_MODE_OFF] then
               local arrival_idx = AutoBand.get_arrival_index(key) or -1
               if (not newest_off) or arrival_idx > newest_off.arrival_idx or (arrival_idx == newest_off.arrival_idx and key < newest_off.name) then
                 newest_off = {
@@ -9712,7 +10009,7 @@ function AutoBand.auto_kick()
 		            kick_reason = "we need to keep " .. tostring(rank_only_keep_open_slots) .. " slots open. " .. candidate_rank_text .. " is required. Please try again later."
 		          end
 
-		          if mark_pending_kick(kick_target, kick_reason, "autokick_low_rank_enabled") then
+		          if mark_pending_kick(kick_target, kick_reason, command_queue.backfill_rules["rank-only"]) then
 		            kicked_count = kicked_count + 1
 		          end
 		        end
@@ -9960,6 +10257,11 @@ function AutoBand.GetRoleIcons(role_key, generic_mode)
     return icons_string
 end
 
+function command_queue.enqueue_advert(item, as_leader)
+    local source = as_leader and "leader_recruit" or "recruit"
+    return AutoBand.enqueue_command(item.cmd, nil, nil, source, nil, nil, nil, item.key)
+end
+
 function AutoBand.auto_note()
     local saved = AutoBand.saved
     if not saved.autonote_enabled then return end
@@ -9974,174 +10276,12 @@ function AutoBand.auto_note()
     if ab_auto_note_counter <= 60 then return end
     ab_auto_note_counter = 0
 
-    local wb = AutoBand.get_wb()
-    if not wb then return end
-    local summary = build_wb_roster_need_summary(wb, saved)
-    if not summary then return end
-
-    local available_spots = summary.available_spots or 0
-    local neededTank = summary.neededTank or 0
-    local neededHealer = summary.neededHealer or 0
-    local neededMdps = summary.neededMdps or 0
-    local neededRdps = summary.neededRdps or 0
-    local neededDps = summary.neededDps or 0
-    local use_dps_weighting_for_message = summary.use_dps_weighting_for_message == true
-
-    local parts = {}
-
-    local stealth_suffix = ""
-    if saved.autokick_we_wh_enabled then
-        -- Only add the textual suffix if the warband is NOT effectively race-restricted.
-        if not (saved.restrict_same_race and AutoBand.raceDetermined) then
-            local stealth_icon_to_mention = ""
-            -- Determine which icon to mention based on the leader's overall faction for a generic message
-            if AutoBand.faction == AB_const.ORDER then
-                stealth_icon_to_mention = AB_const.ICONS.wh or ""
-            elseif AutoBand.faction == AB_const.DESTRUCTION then
-                stealth_icon_to_mention = AB_const.ICONS.we or ""
-            end
-
-            if stealth_icon_to_mention ~= "" then
-                stealth_suffix = " (no " .. stealth_icon_to_mention .. ")"
-            end
-        end
-    end
-
-    local tank_icons_str = AutoBand.GetRoleIcons(AB_const.TANK)
-    local healer_icons_str = AutoBand.GetRoleIcons(AB_const.HEALER)
-
-    if tank_icons_str ~= "" then add_role_to_message(neededTank, available_spots, tank_icons_str .. " tank", nil, parts) end
-    if healer_icons_str ~= "" then add_role_to_message(neededHealer, available_spots, healer_icons_str .. " healer", nil, parts) end
-
-    if use_dps_weighting_for_message then
-        local mdps_icons_str = AutoBand.GetRoleIcons(AB_const.MDPS)
-        local rdps_icons_str = AutoBand.GetRoleIcons(AB_const.RDPS)
-        if mdps_icons_str ~= "" then add_role_to_message(neededMdps, available_spots, mdps_icons_str .. " mdps" .. stealth_suffix, nil, parts) end
-        if rdps_icons_str ~= "" then add_role_to_message(neededRdps, available_spots, rdps_icons_str .. " rdps", nil, parts) end -- Typically no stealth suffix for RDPS unless specific design.
-    else
-        local dps_icons_str = AutoBand.GetRoleIcons("dps")
-        if dps_icons_str ~= "" then add_role_to_message(neededDps, available_spots, dps_icons_str .. " dps" .. stealth_suffix, nil, parts) end
-    end
-
-    local final_parts = {}
-    for _, part_text in ipairs(parts) do
-        if not string.match(part_text, "^%s*+(tank|healer|mdps|rdps|dps)%s*$") or string.find(part_text, "<icon") then
-            table.insert(final_parts, part_text)
-        end
-    end
-    parts = final_parts
-
-    if #parts > 0 and available_spots > 0 then
-        local prefixicon = AB_const.ICONS.prefix or ""
-        local suffixicon = AB_const.ICONS.suffix or ""
-        local purpose_string = ""
-        if AutoBand.current_purpose then
-            purpose_string = (AB_const.WARBAND_PURPOSES[AutoBand.current_purpose].display or AutoBand.current_purpose) .. " "
-        end
-        local race_prefix = ""
-        if saved.restrict_same_race and AutoBand.raceDetermined then
-            race_prefix = AB_const.GetRaceThemePrefix(AutoBand.race)
-        end
-
-        local sep = (#parts > 1 and available_spots == 1) and " or " or " / "
-        if sep == " / " then
-            local need_num = false
-            for _,p_text in ipairs(parts) do if p_text:match("^%d+ ") then need_num = true; break end end
-            if need_num then
-                for i,p_text in ipairs(parts) do
-                    if not p_text:match("^%d+ ") then
-                        if neededTank   == 1 and p_text:find(" tank", 1, true) then parts[i] = "1 " .. p_text
-                        elseif neededHealer == 1 and p_text:find(" healer", 1, true) then parts[i] = "1 " .. p_text
-                        elseif use_dps_weighting_for_message then -- Check if we are in weighted mode
-                            if neededMdps == 1 and p_text:find(" mdps", 1, true) then parts[i] = "1 " .. p_text
-                            elseif neededRdps == 1 and p_text:find(" rdps", 1, true) then parts[i] = "1 " .. p_text end
-                        elseif neededDps == 1 and p_text:find(" dps", 1, true) then parts[i] = "1 " .. p_text end
-                    end
-                end
-            end
-        end
-
-        local needs_prefix_text
-        if AutoBand.saved.autokick_enabled then
-            needs_prefix_text = AutoBand.saved.max_tanks .. "-" .. AutoBand.saved.max_healers .. "-" .. AutoBand.saved.max_dps .. " Warband needs - "
-        else
-            needs_prefix_text = "Warband needs - "
-        end
-        local payload = race_prefix .. purpose_string .. needs_prefix_text .. table.concat(parts, sep)
-        local total_needed = neededTank + neededHealer
-        if use_dps_weighting_for_message then
-            total_needed = total_needed + neededMdps + neededRdps
-        else
-            total_needed = total_needed + neededDps
-        end
-
-        if total_needed > available_spots and not saved.autokick_enabled then
-            payload = payload .. " - (" .. available_spots .. " spot" .. (available_spots == 1 and "" or "s") .. " available) - "
-        else
-            payload = payload .. " - "
-        end
-
-        local backfill_suffix = AutoBand.build_search_backfill_suffix(saved, wb)
-        if backfill_suffix ~= "" then
-            payload = payload .. string.sub(backfill_suffix, 4) .. " - "
-        end
-
-	        -- Only print rank requirements if low-rank autokick is enabled (i.e., rank is enforced)
-	        if saved.autokick_low_rank_enabled then
-	            local saved_rank_tank, saved_rank_healer, saved_rank_dps = AutoBand.get_saved_rank_requirements(saved)
-	            payload = payload .. AutoBand.build_rank_requirement_text(saved_rank_tank, saved_rank_healer, saved_rank_dps, "long", {
-	                show_roles = {
-	                    [AB_const.TANK] = neededTank > 0,
-	                    [AB_const.HEALER] = neededHealer > 0,
-	                    ["dps"] = (saved.dps_weighting_enabled and ((neededMdps > 0) or (neededRdps > 0))) or (neededDps > 0),
-	                }
-	            })
-	            local join_text = "msg/join" -- default prompt assumes a public warband
-            if AutoBand.is_open_party then
-                local is_public = AutoBand.is_open_party()
-                if not is_public then
-                    join_text = "msg"
-                end
-            end
-            local self_name_raw = GameData.Player.name
-            local self_name_str = "Leader"
-            if self_name_raw then self_name_str = tostring(AutoBand.FixString(self_name_raw)) end
-            local lead_color_name_self = AutoBand.saved.lead_color_name or AB_const.DEFAULT_LEAD_COLOR_NAME
-            local rgb_self = AVAILABLE_COLORS[lead_color_name_self] or AVAILABLE_COLORS[AB_const.DEFAULT_LEAD_COLOR_NAME]
-            local r_self, g_self, b_self = rgb_self[1], rgb_self[2], rgb_self[3]
-            local display_self = "@"..self_name_str
-            local colored_link_self = string.format(
-                "<LINK data=\"PLAYER:%s\" color=\"%d,%d,%d\" text=\"%s\">",
-                self_name_str, r_self, g_self, b_self, display_self)
-            payload = payload .. " - Please " .. join_text .. " " .. colored_link_self
-        else
-            if string.sub(payload, -3) == " - " then
-                payload = string.sub(payload, 1, -4)
-            end
-            local self_name_raw = GameData.Player.name
-            local self_name_str = "Leader"
-            if self_name_raw then self_name_str = tostring(AutoBand.FixString(self_name_raw)) end
-            local lead_color_name_self = AutoBand.saved.lead_color_name or AB_const.DEFAULT_LEAD_COLOR_NAME
-            local rgb_self = AVAILABLE_COLORS[lead_color_name_self] or AVAILABLE_COLORS[AB_const.DEFAULT_LEAD_COLOR_NAME]
-            local r_self, g_self, b_self = rgb_self[1], rgb_self[2], rgb_self[3]
-            local display_self = "@"..self_name_str
-            local colored_link_self = string.format(
-                "<LINK data=\"PLAYER:%s\" color=\"%d,%d,%d\" text=\"%s\">",
-                self_name_str, r_self, g_self, b_self, display_self)
-            local join_text = "msg/join" -- mirror the leader prompt for non-healers
-            if AutoBand.is_open_party then
-                local is_public = AutoBand.is_open_party()
-                if not is_public then
-                    join_text = "msg"
-                end
-            end
-            if payload ~= "" then payload = payload .. " - Please " .. join_text .. " " .. colored_link_self
-            else payload = "Please " .. join_text .. " " .. colored_link_self end
-        end
-        payload = payload .. AutoBand.build_search_discord_suffix()
-        payload = payload .. AutoBand.build_search_priority_suffix(saved)
-        AutoBand.allow_guild_prefix_override = true
-        AutoBand.enqueue_command("/" .. region.number .. " " .. prefixicon .. AutoBand.GetFormattedPrefixRaw(true) .. payload .. suffixicon)
+    -- Match manual Region output without its command-side autoform and kick pass.
+    local result = AutoBand.build_search_roles_messages({}, {
+        channels_resolved = true, region = region, auto_region = true,
+    })
+    if result and result.messages and result.messages[1] then
+        command_queue.enqueue_advert(result.messages[1], true)
     end
 end
 
@@ -10281,89 +10421,111 @@ function AutoBand.build_search_roles_messages(args, opts)
         return nil, "not_joined", region, lfg
     end
 
-    if type(AutoBand.is_warband_enabled) == "function" and not AutoBand.is_warband_enabled() then
+    if not opts.preview_fields and not AutoBand.is_warband_enabled() then
         return nil, "warband_disabled"
     end
 
-    local saved = AutoBand.saved
+    local sample = opts.preview_fields and opts.example and opts.sample or nil
+    local saved = sample and sample.settings or AutoBand.saved
     local wb_obj = opts.wb_obj or AutoBand.get_wb()
     if not wb_obj or wb_obj.player_count == 0 then
         return nil, "no_wb"
     end
 
-    local is_current_player_leader = AutoBand.is_wb_leader()
+    local is_current_player_leader = opts.auto_region or opts.example or AutoBand.is_wb_leader()
     local generic_mode = not is_current_player_leader
 
     local is_wb_open = false
-    if type(AutoBand.is_open_party) == "function" then
+    if sample then
+        is_wb_open = sample.open
+    elseif type(AutoBand.is_open_party) == "function" then
         local ok_open, open_state = pcall(AutoBand.is_open_party)
         if ok_open and open_state then
             is_wb_open = true
         end
     end
 
-    local actual_leader_name_str = nil
-    local leader_name_found = false
-    local success_pu, leaderInfo = pcall(PartyUtils.GetWarbandLeader)
-    if success_pu and leaderInfo and leaderInfo.name then
-        actual_leader_name_str = tostring(AutoBand.FixString(leaderInfo.name))
-        leader_name_found = true
-    end
-    if not leader_name_found then
-        wb_obj:foreach_player(function(_gid, player)
-            if player.isGroupLeader then
-                actual_leader_name_str = tostring(AutoBand.FixString(player.name))
-                leader_name_found = true
-                return
+    local actual_leader_name_str
+    if not is_current_player_leader then
+        if PartyUtils and type(PartyUtils.GetWarbandLeader) == "function" then
+            local ok, leader = pcall(PartyUtils.GetWarbandLeader)
+            if ok and leader and leader.name then
+                actual_leader_name_str = tostring(AutoBand.FixString(leader.name))
             end
-        end)
-    end
-    if not leader_name_found or not actual_leader_name_str or actual_leader_name_str == "" then
-        return nil, "no_leader"
+        end
+        if not actual_leader_name_str then
+            wb_obj:foreach_player(function(_, player)
+                if player.isGroupLeader then actual_leader_name_str = tostring(AutoBand.FixString(player.name)) end
+            end)
+        end
+        if not actual_leader_name_str or actual_leader_name_str == "" then return nil, "no_leader" end
     end
 
-    local summary = build_wb_roster_need_summary(wb_obj, saved)
+    -- A member knows the roster, but not the leader's private rules.
+    local criteria = saved
+    if generic_mode then
+        criteria = {
+            max_tanks = AB_const.DEFAULT_MAX_TANKS,
+            max_healers = AB_const.DEFAULT_MAX_HEALERS,
+            max_dps = AB_const.DEFAULT_MAX_DPS,
+        }
+    end
+    local summary = build_wb_roster_need_summary(wb_obj, criteria, is_current_player_leader,
+        opts.preview_fields or opts.preserve_prefix_override, sample)
     if not summary then
         return nil, "no_summary"
     end
 
     local warnings = {}
-    local players_by_zid = AutoBand.get_players_zone(wb_obj)
-    local leader_zone_name_str = "Unknown Zone/Offline"
-    local leader_zone_suffix_override = nil
-    local found_zone = false
-    if players_by_zid and players_by_zid["valid_as"] then
-        for zid, group_zone in pairs(players_by_zid["valid_as"]) do
-            if found_zone then break end
-            for _, pl_zone in ipairs(group_zone) do
-                if pl_zone.isGroupLeader then
-                    leader_zone_name_str = AB_util.get_advert_zone_name_sanitized(zid)
-                    found_zone = true
-                    break
+    local leader_zone_name_str, leader_zone_suffix_override
+    if not opts.auto_region then
+        leader_zone_name_str = "Unknown Zone/Offline"
+        local players_by_zid
+        if opts.preview_fields then
+            -- The normal zone report prints a warning on a partial roster.
+            -- A passive preview only needs the leader's zone.
+            wb_obj:foreach_player(function(_, player)
+                if player.isGroupLeader and player.zoneNum and player.zoneNum ~= 0 then
+                    leader_zone_name_str = AB_util.get_advert_zone_name_sanitized(player.zoneNum)
+                end
+            end)
+        else
+            players_by_zid = AutoBand.get_players_zone(wb_obj)
+        end
+        local found_zone = leader_zone_name_str ~= "Unknown Zone/Offline"
+        if players_by_zid and players_by_zid["valid_as"] then
+            for zid, group_zone in pairs(players_by_zid["valid_as"]) do
+                if found_zone then break end
+                for _, pl_zone in ipairs(group_zone) do
+                    if pl_zone.isGroupLeader then
+                        leader_zone_name_str = AB_util.get_advert_zone_name_sanitized(zid)
+                        found_zone = true
+                        break
+                    end
                 end
             end
         end
-    end
 
-    if not found_zone or leader_zone_name_str == "Offline" then
-        local fallback_zone_num = get_current_player_zone_num and get_current_player_zone_num()
-        if fallback_zone_num ~= nil then
-            local fallback_zone_suffix, fallback_zone_name = nil, nil
-            if build_advert_zone_suffix_from_zone_num then
-                fallback_zone_suffix, fallback_zone_name = build_advert_zone_suffix_from_zone_num(fallback_zone_num)
-            end
-            if fallback_zone_suffix and fallback_zone_suffix ~= "" and fallback_zone_name and fallback_zone_name ~= "" and fallback_zone_name ~= "Offline" then
-                leader_zone_name_str = fallback_zone_name
-                leader_zone_suffix_override = fallback_zone_suffix
-                found_zone = true
+        if not found_zone or leader_zone_name_str == "Offline" then
+            local fallback_zone_num = get_current_player_zone_num and get_current_player_zone_num()
+            if fallback_zone_num ~= nil then
+                local fallback_zone_suffix, fallback_zone_name = nil, nil
+                if build_advert_zone_suffix_from_zone_num then
+                    fallback_zone_suffix, fallback_zone_name = build_advert_zone_suffix_from_zone_num(fallback_zone_num)
+                end
+                if fallback_zone_suffix and fallback_zone_suffix ~= "" and fallback_zone_name and fallback_zone_name ~= "" and fallback_zone_name ~= "Offline" then
+                    leader_zone_name_str = fallback_zone_name
+                    leader_zone_suffix_override = fallback_zone_suffix
+                    found_zone = true
+                end
             end
         end
-    end
 
-    if not found_zone and (not players_by_zid or not players_by_zid["valid_as"]) then
-        table.insert(warnings, "[Warning] Could not get zone data structure.")
-    elseif not found_zone then
-        table.insert(warnings, "[Warning] Could not determine leader's zone precisely.")
+        if not found_zone and (not players_by_zid or not players_by_zid["valid_as"]) then
+            table.insert(warnings, "[Warning] Could not get zone data structure.")
+        elseif not found_zone then
+            table.insert(warnings, "[Warning] Could not determine leader's zone precisely.")
+        end
     end
 
     local neededTank = summary.neededTank or 0
@@ -10374,10 +10536,6 @@ function AutoBand.build_search_roles_messages(args, opts)
     local available_spots = summary.available_spots or 0
 
     local use_dps_weighting_for_message = summary.use_dps_weighting_for_message == true
-    if generic_mode then
-        use_dps_weighting_for_message = false
-        neededDps = math.max(0, saved.max_dps - (summary.dpss or 0))
-    end
 
     local total_needed_spots
     if use_dps_weighting_for_message then
@@ -10386,7 +10544,7 @@ function AutoBand.build_search_roles_messages(args, opts)
         total_needed_spots = neededTank + neededHealer + neededDps
     end
 
-    local message_parts = {}
+    local specific = summary.careers and summary.careers.missing
     local stealth_suffix = ""
     if (not generic_mode) and saved.autokick_we_wh_enabled then
         if not (saved.restrict_same_race and AutoBand.raceDetermined) then
@@ -10403,29 +10561,20 @@ function AutoBand.build_search_roles_messages(args, opts)
         end
     end
 
-    local tank_icons_str = AutoBand.GetRoleIcons(AB_const.TANK, generic_mode)
-    local healer_icons_str = AutoBand.GetRoleIcons(AB_const.HEALER, generic_mode)
-
-    if tank_icons_str ~= "" then add_role_to_message(neededTank, available_spots, tank_icons_str .. " tank", nil, message_parts) end
-    if healer_icons_str ~= "" then add_role_to_message(neededHealer, available_spots, healer_icons_str .. " healer", nil, message_parts) end
-
-    if use_dps_weighting_for_message then
-        local mdps_icons_str = AutoBand.GetRoleIcons(AB_const.MDPS, generic_mode)
-        local rdps_icons_str = AutoBand.GetRoleIcons(AB_const.RDPS, generic_mode)
-        if mdps_icons_str ~= "" then add_role_to_message(neededMdps, available_spots, mdps_icons_str .. " mdps" .. stealth_suffix, nil, message_parts) end
-        if rdps_icons_str ~= "" then add_role_to_message(neededRdps, available_spots, rdps_icons_str .. " rdps", nil, message_parts) end
-    else
-        local dps_icons_str = AutoBand.GetRoleIcons("dps", generic_mode)
-        if dps_icons_str ~= "" then add_role_to_message(neededDps, available_spots, dps_icons_str .. " dps" .. stealth_suffix, nil, message_parts) end
+    local message_parts, career_slots = {}, nil
+    local function add_career(slot)
+        career_slots = career_slots or {}
+        message_parts[#message_parts + 1] = AB_careers.request_text(slot)
+        career_slots[#message_parts] = slot
     end
-
-    local final_parts = {}
-    for _, part_text in ipairs(message_parts) do
-        if not string.match(part_text, "^%s*+(tank|healer|mdps|rdps|dps)%s*$") or string.find(part_text, "<icon") then
-            table.insert(final_parts, part_text)
-        end
+    local function add_flexible(role, count, other)
+        local icons = AutoBand.GetRoleIcons(role, generic_mode or sample ~= nil)
+        if icons == "" then return end
+        local label = icons .. (other and " other " or " ") .. role
+        if role ~= "tank" and role ~= "healer" then label = label .. stealth_suffix end
+        add_role_to_message(count, available_spots, label, nil, message_parts)
     end
-    message_parts = final_parts
+    AB_careers.each_opening(summary, add_career, add_flexible)
 
     if #message_parts == 0 or available_spots <= 0 then
         return {
@@ -10434,12 +10583,20 @@ function AutoBand.build_search_roles_messages(args, opts)
         }
     end
 
-    local message_start, join_suffix, rank_info_str, add_prefix_str
-    local prefixicon = AB_const.ICONS["prefix"] or ""
-    local suffixicon = AB_const.ICONS["suffix"] or ""
+    local rank_info_str, add_prefix_str, caps = "", "", ""
+    local prefixicon = (AB_const.ICONS.prefix or ""):gsub(" +$", "")
     local purpose_string = ""
     local race_prefix_for_msg = ""
     local leader_race_for_theme = AutoBand.race
+
+    if is_current_player_leader then
+        local name = GameData.Player and GameData.Player.name
+        actual_leader_name_str = name and tostring(AutoBand.FixString(name)) or "Leader"
+    end
+    local rgb = AVAILABLE_COLORS[saved.lead_color_name] or AVAILABLE_COLORS[AB_const.DEFAULT_LEAD_COLOR_NAME]
+    local leader_link = string.format('<LINK data="PLAYER:%s" color="%d,%d,%d" text="@%s">',
+        actual_leader_name_str, rgb[1], rgb[2], rgb[3], actual_leader_name_str)
+    local join = (is_wb_open and "msg/join" or "msg") .. " " .. leader_link
 
     if is_current_player_leader then
         if AutoBand.current_purpose and AB_const.WARBAND_PURPOSES[AutoBand.current_purpose] then
@@ -10450,55 +10607,26 @@ function AutoBand.build_search_roles_messages(args, opts)
         end
 
         if saved.autokick_enabled then
-            message_start = race_prefix_for_msg .. purpose_string .. saved.max_tanks .. "-" .. saved.max_healers .. "-" .. saved.max_dps .. " Warband needs - "
-        else
-            message_start = race_prefix_for_msg .. purpose_string .. "Warband needs - "
+            caps = saved.max_tanks .. "-" .. saved.max_healers .. "-" .. saved.max_dps
         end
         local previous_prefix_override = AutoBand.allow_guild_prefix_override
         AutoBand.allow_guild_prefix_override = true
-        add_prefix_str = prefixicon .. AutoBand.GetFormattedPrefixRaw(true)
+        add_prefix_str = AutoBand.GetFormattedPrefixRaw(false)
         if opts.preserve_prefix_override then
             AutoBand.allow_guild_prefix_override = previous_prefix_override
         end
-
-        local self_name_raw = GameData.Player.name
-        local self_name_str_val = "Leader"
-        if self_name_raw then self_name_str_val = tostring(AutoBand.FixString(self_name_raw)) end
-        local lead_color_name_self = saved.lead_color_name or AB_const.DEFAULT_LEAD_COLOR_NAME
-        local rgb_self = AVAILABLE_COLORS[lead_color_name_self] or AVAILABLE_COLORS[AB_const.DEFAULT_LEAD_COLOR_NAME]
-        local r_self, g_self, b_self = rgb_self[1], rgb_self[2], rgb_self[3]
-        local display_self = "@" .. self_name_str_val
-        local colored_link_self = string.format(
-            "<LINK data=\"PLAYER:%s\" color=\"%d,%d,%d\" text=\"%s\">",
-            self_name_str_val, r_self, g_self, b_self, display_self)
-        local join_text = is_wb_open and "msg/join" or "msg"
-        join_suffix = " - Please " .. join_text .. " " .. colored_link_self
 
         if saved.autokick_low_rank_enabled then
             local saved_rank_tank, saved_rank_healer, saved_rank_dps = AutoBand.get_saved_rank_requirements(saved)
             rank_info_str = " - " .. AutoBand.build_rank_requirement_text(saved_rank_tank, saved_rank_healer, saved_rank_dps, "long", {
                 show_roles = {
-                    [AB_const.TANK] = neededTank > 0,
-                    [AB_const.HEALER] = neededHealer > 0,
-                    ["dps"] = (saved.dps_weighting_enabled and ((neededMdps > 0) or (neededRdps > 0))) or (neededDps > 0),
+                    [AB_const.TANK] = neededTank > 0 or (specific and specific.tank ~= nil),
+                    [AB_const.HEALER] = neededHealer > 0 or (specific and specific.healer ~= nil),
+                    ["dps"] = neededMdps > 0 or neededRdps > 0 or neededDps > 0
+                        or (specific and (specific.mdps or specific.rdps or specific.dps) ~= nil),
                 }
             })
-        else
-            rank_info_str = ""
         end
-    else
-        local lead_color_name = saved.lead_color_name or AB_const.DEFAULT_LEAD_COLOR_NAME
-        local rgb = AVAILABLE_COLORS[lead_color_name] or AVAILABLE_COLORS[AB_const.DEFAULT_LEAD_COLOR_NAME]
-        local r, g, b = rgb[1], rgb[2], rgb[3]
-        local display_leader = "@" .. actual_leader_name_str
-        local colored_link_leader = string.format(
-            "<LINK data=\"PLAYER:%s\" color=\"%d,%d,%d\" text=\"%s\">",
-            actual_leader_name_str, r, g, b, display_leader)
-        message_start = prefixicon .. colored_link_leader .. " Warband needs - "
-        local join_text = is_wb_open and "msg/join" or "msg"
-        join_suffix = " - Please " .. join_text .. " " .. colored_link_leader
-        rank_info_str = ""
-        add_prefix_str = ""
     end
 
     local sep = (#message_parts > 1 and available_spots == 1) and " or " or " / "
@@ -10513,31 +10641,21 @@ function AutoBand.build_search_roles_messages(args, opts)
         if needNumeric then
             for i, p_text in ipairs(message_parts) do
                 if not p_text:match("^%d+ ") then
-                    if neededTank == 1 and p_text:find(" tank", 1, true) then
-                        message_parts[i] = "1 " .. p_text
-                    elseif neededHealer == 1 and p_text:find(" healer", 1, true) then
-                        message_parts[i] = "1 " .. p_text
-                    elseif use_dps_weighting_for_message then
-                        if neededMdps == 1 and p_text:find(" mdps", 1, true) then
-                            message_parts[i] = "1 " .. p_text
-                        elseif neededRdps == 1 and p_text:find(" rdps", 1, true) then
-                            message_parts[i] = "1 " .. p_text
-                        end
-                    elseif neededDps == 1 and p_text:find(" dps", 1, true) then
-                        message_parts[i] = "1 " .. p_text
-                    end
+                    -- Only singular flexible roles omit the count.
+                    message_parts[i] = "1 " .. p_text
                 end
             end
         end
     end
 
-    local base = message_start .. table.concat(message_parts, sep)
-    if total_needed_spots > available_spots and not saved.autokick_enabled then
-        base = base .. " - (" .. available_spots .. " spot" .. (available_spots == 1 and "" or "s") .. " available)"
+    local needs = table.concat(message_parts, sep)
+    local limited = total_needed_spots > available_spots and not criteria.autokick_enabled
+    if limited then
+        needs = needs .. " - (" .. available_spots .. " spot" .. (available_spots == 1 and "" or "s") .. " available)"
     end
 
     local discord_req_suffix = AutoBand.build_search_discord_suffix()
-    local priority_suffix = AutoBand.build_search_priority_suffix(saved)
+    local priority_suffix = is_current_player_leader and AutoBand.build_search_priority_suffix(saved) or ""
     local backfill_suffix = ""
     if is_current_player_leader then
         backfill_suffix = AutoBand.build_search_backfill_suffix(saved, wb_obj)
@@ -10546,24 +10664,43 @@ function AutoBand.build_search_roles_messages(args, opts)
     if zone_suffix == "" and leader_zone_name_str and leader_zone_name_str ~= "" and leader_zone_name_str ~= "Offline" then
         zone_suffix = " - in - " .. leader_zone_name_str
     end
-    local payload_t4 = base .. zone_suffix .. backfill_suffix .. rank_info_str .. join_suffix .. discord_req_suffix .. priority_suffix
-    local payload_1 = base .. backfill_suffix .. rank_info_str .. join_suffix .. discord_req_suffix .. priority_suffix
+    local ad = {
+        needs = needs, spots = available_spots, prefix = add_prefix_str, caps = caps,
+        purpose = purpose_string, race = race_prefix_for_msg, icon = prefixicon,
+        member = generic_mode, parts = message_parts, limited = limited,
+        career_slots = career_slots,
+        rank = rank_info_str, zone = zone_suffix, backfill = backfill_suffix,
+        join = join, leader = leader_link,
+        discord = discord_req_suffix, priority = priority_suffix,
+    }
+    if opts.preview_fields then return ad end
+    local payload_1, payload_t4, region_error, lfg_error
+    if region then
+        payload_1, region_error = AB_recruitment.render(ad, saved.recruitment_style, saved.recruitment_format, false)
+    end
+    if lfg or want_t4 then
+        payload_t4, lfg_error = AB_recruitment.render(ad, saved.recruitment_style, saved.recruitment_format, true)
+    end
+    if (region and not payload_1) or ((lfg or want_t4) and not payload_t4) then
+        local problem = not payload_1 and region_error or lfg_error
+        return nil, problem == AB_recruitment.empty_message and "empty_ad" or "too_long"
+    end
 
     -- Region and LFG were resolved by name at the gate above; missing ones are skipped.
     local messages = {}
     local feedback = {}
     if region then
         local chan_cmd = "/" .. region.number
-        table.insert(messages, { channel = chan_cmd, cmd = chan_cmd .. " " .. add_prefix_str .. payload_1 .. suffixicon })
+        table.insert(messages, { channel = chan_cmd, key = AB_util.REGION_CHANNEL_KEY, cmd = chan_cmd .. " " .. payload_1 })
         table.insert(feedback, "Region (" .. chan_cmd .. ")")
     end
     if lfg then
         local chan_cmd = "/" .. lfg.number
-        table.insert(messages, { channel = chan_cmd, cmd = chan_cmd .. " " .. add_prefix_str .. payload_t4 .. suffixicon })
+        table.insert(messages, { channel = chan_cmd, key = AB_util.LFG_CHANNEL_KEY, cmd = chan_cmd .. " " .. payload_t4 })
         table.insert(feedback, "LFG (" .. chan_cmd .. ")")
     end
     if want_t4 then
-        table.insert(messages, { channel = "/t4", cmd = "/t4 " .. add_prefix_str .. payload_t4 .. suffixicon })
+        table.insert(messages, { channel = "/t4", cmd = "/t4 " .. payload_t4 })
         table.insert(feedback, "/t4")
     end
 
@@ -10602,6 +10739,10 @@ function AutoBand.build_search_roles_preview_text(args, opts)
             return "Search preview unavailable:\nSelect at least one search channel."
         elseif reason == "no_leader" then
             return "Search preview unavailable:\nCould not determine the WB leader."
+        elseif reason == "empty_ad" then
+            return AB_recruitment.empty_message
+        elseif reason == "too_long" then
+            return "Advert too long. Shorten it before searching."
         elseif reason == "no_summary" then
             return "Search preview unavailable:\nCould not summarize the current WB."
         end
@@ -10658,22 +10799,24 @@ function AutoBand.cmd_search_roles(args, skip_autoform)
         if AutoBand.saved.autoform_search_enabled then
             hint = " Rerun this command to auto-form one (party leader or solo)."
         else
-            hint = " Start a WB first (or enable autoform in Tools to auto-form one)."
+            hint = " Form a warband first or enable autoform on the Warband tab."
         end
         AB_util.print("[Error] Not currently in an active WB." .. hint)
         return
     end
 
-    if AutoBand.is_wb_leader() then
-        AutoBand.auto_kick()
-    end
-
+    -- Render every selected channel first. A format can become unusable
+    -- between editing and posting, e.g. after priority or the roster changes.
     local result, reason = AutoBand.build_search_roles_messages(args, {
         wb_obj = wb_obj, channels_resolved = true, region = region, lfg = lfg, want_t4 = want_t4,
     })
     if not result then
         if reason == "no_leader" then
             AB_util.print("[Error] Could not determine the warband leader's name.")
+        elseif reason == "empty_ad" then
+            AB_util.print(AB_recruitment.empty_message)
+        elseif reason == "too_long" then
+            AB_util.print("Advert too long. Shorten it before searching.")
         elseif reason == "no_summary" then
             AB_util.print("[Error] Could not summarize the current warband.")
         elseif reason == "warband_disabled" then
@@ -10689,6 +10832,10 @@ function AutoBand.cmd_search_roles(args, skip_autoform)
         return
     end
 
+    local as_leader = AutoBand.is_wb_leader()
+    if as_leader then
+        AutoBand.auto_kick()
+    end
     for _, warning in ipairs(result.warnings or {}) do
         AB_util.print(warning)
     end
@@ -10698,9 +10845,9 @@ function AutoBand.cmd_search_roles(args, skip_autoform)
         AB_util.print(missing_text)
     end
     for _, item in ipairs(result.messages or {}) do
-        AutoBand.enqueue_command(item.cmd)
+        command_queue.enqueue_advert(item, as_leader)
     end
-    AB_util.print("Search sent in " .. table.concat(result.feedback or {}, ", ") .. ".")
+    AB_util.print("Search queued for " .. table.concat(result.feedback or {}, ", ") .. ".")
 end
 
 function AutoBand.wb(_args)
@@ -10786,7 +10933,7 @@ function AutoBand.get_players_zone(wb_obj)
 
     wb_obj:foreach_player(
         function(_gid, player)
-            if (player.isGroupLeader or player.isAssistant) then
+            if player.zoneNum and player.zoneNum ~= 0 and (player.isGroupLeader or player.isAssistant) then
                 if (zids["valid_as"][player.zoneNum] == nil) then
                     zids["valid_as"][player.zoneNum] = {}
                 end
@@ -10800,11 +10947,12 @@ function AutoBand.get_players_zone(wb_obj)
         end
     )
 
-    if (leader_zone) then
+    if leader_zone then
         zids["valid_safe"] = get_safe_lead_assist_zone_set(zids["valid_as"])
         zids["other"] = {}
         wb_obj:foreach_player(
             function(_gid, player)
+                if not player.zoneNum or player.zoneNum == 0 then return end
                 if (zids["valid_safe"][player.zoneNum]) then
                     if (zids["valid_p"][player.zoneNum] == nil) then
                         zids["valid_p"][player.zoneNum] = {}
@@ -10819,7 +10967,8 @@ function AutoBand.get_players_zone(wb_obj)
             end
         )
     else
-        AB_util.print("[ERROR] Leader cannot be found, the warband is BUGGED, reform a warband")
+        -- Wait for the leader zone before deciding anyone is out of zone.
+        zids["valid_as"] = {}
     end
     return zids
 end
@@ -10867,7 +11016,7 @@ function AutoBand.cmd_end(_args)
             AutoBand.enqueue_kick(player.name, "it ended, see you next time!")
         end
     )
-    AutoBand.queue_group_leave_broadcast()
+    AutoBand.queue_group_leave_broadcast("disband")
 end
 
 normalize_zone_num_value = function(raw)
@@ -11041,10 +11190,10 @@ end
 function AutoBand.cmd_dump_warband_data(_args)
     AB_util.print("--- Dumping GetBattlegroupMemberData() (Raw Warband/Battlegroup Data) ---")
 
-    -- Directly call the game API function
-    local raw_warband_data = GetBattlegroupMemberData()
-
-    if not raw_warband_data then
+    local ok, raw_warband_data = pcall(GetBattlegroupMemberData)
+    if not ok then
+        AB_util.print("[Error] Could not read warband data.")
+    elseif not raw_warband_data then
         AB_util.print("[Error] GetBattlegroupMemberData() returned nil or no data.")
     elseif type(raw_warband_data) ~= "table" then
         AB_util.print("[Error] GetBattlegroupMemberData() did not return a table. Type: " .. type(raw_warband_data) .. ", Value: " .. tostring(raw_warband_data))
@@ -11065,10 +11214,10 @@ end
 function AutoBand.cmd_dump_party_data(_args)
   AB_util.print("--- Dumping PartyUtils.GetPartyData() ---")
 
-  -- Directly call the game API function you requested
-  local party_data = PartyUtils.GetPartyData()
-
-  if not party_data then
+  local ok, party_data = pcall(PartyUtils and PartyUtils.GetPartyData)
+  if not ok then
+    AB_util.print("[Error] Could not read party data.")
+  elseif not party_data then
     AB_util.print("[Info] PartyUtils.GetPartyData() returned nil. (Not in a party)")
   elseif type(party_data) ~= "table" then
     AB_util.print("[Error] PartyUtils.GetPartyData() did not return a table. Type: " .. type(party_data) .. ", Value: " .. tostring(party_data))
@@ -11089,12 +11238,11 @@ end
 function AutoBand.cmd_dump_ignore_list(_args)
     AB_util.print("--- Dumping Ignore List ---")
 
-    -- Get the ignore list from the game's API
-    local ignore_list = GetIgnoreList()
+    local ok, ignore_list = pcall(GetIgnoreList)
 
     -- Check if the API returned anything valid
-    if not ignore_list or type(ignore_list) ~= "table" then
-        AB_util.print(L"[Error] GetIgnoreList() returned nil or is not a table.")
+    if not ok or type(ignore_list) ~= "table" then
+        AB_util.print(L"[Error] Could not read the ignore list.")
         AB_util.print(L"--- End Ignore List Dump ---")
         return
     end
@@ -11652,7 +11800,7 @@ function AutoBand.verify_partynote_live_listing()
         return
     end
 
-    AutoBand.enqueue_command("/partynote " .. desired_norm)
+    AutoBand.enqueue_command("/partynote " .. desired_norm, nil, nil, "partynote")
     AutoBand.party_note_last_text = desired_norm
     AutoBand.party_note_last_roster_signature = live_roster_signature
     AutoBand.party_note_last_alt_signature = live_alt_signature
@@ -11674,6 +11822,11 @@ function AutoBand.OnOpenPartyUpdated()
     AutoBand.verify_partynote_live_listing()
 end
 
+function command_queue.can_clear_note()
+    local note = AutoBand.get_current_party_note()
+    return not note or note_contains_autoband(note)
+end
+
 function AutoBand.clear_partynote_if_autoband()
     if AutoBand.is_warband_enabled and not AutoBand.is_warband_enabled() then
         return
@@ -11685,18 +11838,18 @@ function AutoBand.clear_partynote_if_autoband()
     local current_note = AutoBand.get_current_party_note()
     if current_note then
         if note_contains_autoband(current_note) then
-            AutoBand.enqueue_command("/partynote")
+            AutoBand.enqueue_command("/partynote", nil, nil, "partynote_clear")
             return
         end
         return
     end
 
     if AutoBand.party_note_last_text and note_contains_autoband(AutoBand.party_note_last_text) then
-        AutoBand.enqueue_command("/partynote")
+        AutoBand.enqueue_command("/partynote", nil, nil, "partynote_clear")
         return
     end
 
-    AutoBand.enqueue_command("/partynote")
+    AutoBand.enqueue_command("/partynote", nil, nil, "partynote_clear")
 end
 
 function AutoBand.clear_partynote_before_group_leave()
@@ -11712,7 +11865,7 @@ function AutoBand.clear_partynote_before_group_leave()
 
     local current_note = AutoBand.get_current_party_note()
     if note_contains_autoband(current_note or AutoBand.party_note_last_text) then
-        AutoBand.enqueue_command("/partynote")
+        AutoBand.enqueue_command("/partynote", nil, nil, "partynote_clear")
         return true
     end
 
@@ -11731,7 +11884,7 @@ local function get_partynote_prefix(is_short, wb)
 end
 
 local function build_party_note_roster_summary(wb, saved)
-    return build_wb_roster_need_summary(wb, saved)
+    return build_wb_roster_need_summary(wb, saved, true)
 end
 
 local function build_party_note_text_variant(wb, opts)
@@ -11861,7 +12014,13 @@ local function build_party_note_text_variant(wb, opts)
     local roles_text
     if role_message_gate > 0 then
         local role_parts = {}
-        if role_style == "short" or role_style == "micro" then
+        local career_budget
+        if summary.careers and next(summary.careers.missing) then
+            local used = #note_prefix + 1 + #need_label + (rank_text and #rank_text + 3 or 0)
+            for _, part in ipairs(note_parts) do used = used + #part + 3 end
+            career_budget = PARTYNOTE_MAX_LEN - used
+            role_parts = AB_careers.note_parts(summary, role_style, stealth_suffix, career_budget, role_sep)
+        elseif role_style == "short" or role_style == "micro" then
             local function add_short_role(needed, label, parts)
                 if needed > 0 then
                     table.insert(parts, tostring(needed) .. label)
@@ -12020,6 +12179,18 @@ local function build_party_note_text_variant(wb, opts)
         end
 
         if #role_parts > 0 then
+            -- On the last career variant keep the complete restrictions and
+            -- rank. Drop whole entries and say when more vacancies exist.
+            if opts.fit_careers and career_budget and #table.concat(role_parts, role_sep) > career_budget then
+                repeat
+                    table.remove(role_parts)
+                until #role_parts == 0 or #table.concat(role_parts, role_sep) + 6 <= career_budget
+                if #role_parts > 0 then
+                    role_parts[#role_parts] = role_parts[#role_parts] .. " +more"
+                else
+                    role_parts[1] = "specific careers"
+                end
+            end
             roles_text = need_label .. table.concat(role_parts, role_sep)
         elseif available_spots == 0 and not can_show_currently_full then
             roles_text = "Need: replacements"
@@ -12174,6 +12345,13 @@ function AutoBand.build_party_note_text(wb)
     if note and #note <= PARTYNOTE_MAX_LEN then
         return append_party_note_promote_suffix_if_room(note, AutoBand.saved, PARTYNOTE_MAX_LEN)
     end
+    if summary and summary.careers and next(summary.careers.missing) then
+        note = build_party_note_text_variant_cached(wb, summary, {
+            include_purpose = false, include_caps = false, rank_style = "short",
+            role_style = "micro", role_sep = "/", note_prefix = get_partynote_prefix(true),
+            race_only_suffix = false, need_label = "LF ", fit_careers = true,
+        })
+    end
     return truncate_note_text(append_party_note_promote_suffix_if_room(note, AutoBand.saved, PARTYNOTE_MAX_LEN), PARTYNOTE_MAX_LEN)
 end
 
@@ -12283,7 +12461,7 @@ function AutoBand.auto_partynote()
         return
     end
 
-    AutoBand.enqueue_command("/partynote " .. desired_norm)
+    AutoBand.enqueue_command("/partynote " .. desired_norm, nil, nil, "partynote")
     AutoBand.party_note_last_text = desired_norm
     AutoBand.party_note_last_roster_signature = live_roster_signature
     AutoBand.party_note_last_alt_signature = live_alt_signature
@@ -12552,6 +12730,7 @@ function AutoBand.OnCopyLinkInitialize()
         return
     end
     AutoBand.copy_link_window_initialized = true
+    if AutoBandWindowTheme then AutoBandWindowTheme.StyleDialog(COPY_LINK_WINDOW_NAME) end
 
     if type(LabelSetText) == "function" then
         LabelSetText(COPY_LINK_WINDOW_NAME .. "TitleBarText", L"Copy URL")

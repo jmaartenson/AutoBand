@@ -3,7 +3,7 @@
 AB_template = {}
 
 -- Helper function to pick a player for a slot
-function AB_template.pick_player_for_slot(bin, target_gid, current_target_group_players_list, wb_dist_so_far)
+function AB_template.pick_player_for_slot(bin, target_gid, current_target_group_players_list, wb_dist_so_far, required_career, in_place)
     if not bin or #bin == 0 then
         if AutoBand.debugon then AB_util.debug("pick_player_for_slot: Bin is empty for G" .. target_gid) end
         return nil
@@ -65,19 +65,22 @@ function AB_template.pick_player_for_slot(bin, target_gid, current_target_group_
     local leader_name_pref = AutoBand and AutoBand.organizer_leader_name and tostring(AutoBand.organizer_leader_name) or nil
     for i = #bin, 1, -1 do
         local p_entry = bin[i]
-        local nm = p_entry and p_entry.name and tostring(p_entry.name) or nil
-        table.insert(candidates, {
-            player_data = p_entry,
-            bin_index_original = i,
-            global_diversity_score = count_career_globally(p_entry.career),
-            intra_diversity_score = count_career_in_group(p_entry.career),
-            healer_base_cross_role_score = count_healer_base_cross_role_in_group(p_entry.career),
-            is_sticky_flag = (p_entry.original_gid == target_gid),
-            is_sticky_live = (nm ~= nil and live_names[nm] == true),
-            is_leader = (leader_name_pref ~= nil and nm == leader_name_pref) or false,
-            level_raw = p_entry.level or 0,
-            level_range_score = AB_util.get_level_range_score(p_entry.level or 0)
-        })
+        if (not required_career or p_entry.career == required_career) and
+            (not in_place or p_entry.original_gid == target_gid) then
+            local nm = p_entry and p_entry.name and tostring(p_entry.name) or nil
+            table.insert(candidates, {
+                player_data = p_entry,
+                bin_index_original = i,
+                global_diversity_score = count_career_globally(p_entry.career),
+                intra_diversity_score = count_career_in_group(p_entry.career),
+                healer_base_cross_role_score = count_healer_base_cross_role_in_group(p_entry.career),
+                is_sticky_flag = (p_entry.original_gid == target_gid),
+                is_sticky_live = (nm ~= nil and live_names[nm] == true),
+                is_leader = (leader_name_pref ~= nil and nm == leader_name_pref) or false,
+                level_raw = p_entry.level or 0,
+                level_range_score = AB_util.get_level_range_score(p_entry.level or 0)
+            })
+        end
     end
 
     if #candidates == 0 then
@@ -339,6 +342,52 @@ function AB_template.find_max_groupid_strict(role_id_to_place, num_groups_to_con
     return opt_gid
 end
 
+-- Scan all 24 positions, including cells after an empty slot. The reservation
+-- records belong to this plan only, never to the saved template or live roster.
+local function fill_template(layout, max_groups, bins, groups, roles_taken, role_counts)
+    if type(layout) ~= "table" then return false, false end
+    local reserved, flexible = {}, {}
+    for gid = 1, max_groups do
+        local group = layout[gid]
+        if type(group) == "table" then
+            for pid = 1, AB_const.GROUP_SIZE do
+                local slot = group[pid]
+                local role_id = type(slot) == "table" and AB_const.ROLE_CATEGORIES[slot.role]
+                if role_id then
+                    local career = AB_const.CAREERLINE_MAP[slot.careerLine] and slot.careerLine
+                    local requests = career and reserved or flexible
+                    requests[#requests + 1] = { gid = gid, role_id = role_id, career = career }
+                end
+            end
+        end
+    end
+
+    local career_move = false
+    local function fill(request, career, in_place)
+        local gid, role_id = request.gid, request.role_id
+        if request.filled or #groups[gid] >= AB_const.GROUP_SIZE then return end
+        local player = AB_template.pick_player_for_slot(bins[role_id], gid, groups[gid], groups, career, in_place)
+        if not player then return end
+        if career then
+            player.career_reserved = true
+            if player.original_gid ~= gid then career_move = true end
+        end
+        request.filled = true
+        table.insert(groups[gid], player)
+        table.insert(roles_taken[player.role], gid)
+        role_counts[role_id][gid] = role_counts[role_id][gid] + 1
+    end
+
+    -- Keep existing matches first. If two groups request the only Shaman,
+    -- a later group that already has the Shaman should not lose them.
+    for _, request in ipairs(reserved) do fill(request, request.career, true) end
+    for _, request in ipairs(reserved) do fill(request, request.career) end
+    for _, request in ipairs(flexible) do fill(request) end
+    -- An absent career can still have a same-role stand-in after flexible slots.
+    for _, request in ipairs(reserved) do fill(request) end
+    return #reserved + #flexible > 0, career_move
+end
+
 function AB_template.match(wb_obj, wb_dist, roles_not_taken, bins, temp_definition, max_target_groups_override)
   AB_util.debug("AB_template.match: init. WB player count: " .. wb_obj.player_count .. ", max_target_groups_override=" .. tostring(max_target_groups_override))
 
@@ -360,59 +409,9 @@ function AB_template.match(wb_obj, wb_dist, roles_not_taken, bins, temp_definiti
        (a.current_size_in_wb_dist == b.current_size_in_wb_dist and a.id < b.id)
   end)
 
-  local template_size = AB_util.size_wb(temp_definition)
-  local players_placed_by_template = 0
-  local watchdog_triggered_in_template = false
-
-  if (template_size > 0 and temp_definition) then
-    AB_util.debug("AB_template.match: Applying template. Template total slots: " .. template_size)
-    local loop_watchdog = 0
-
-    -- Distance sorting reserves the remaining groups for distant players.
-    for tgid = 1, math.min(#temp_definition, effective_max_groups) do
-      if watchdog_triggered_in_template then break end
-            if not wb_dist[tgid] then wb_dist[tgid] = {} end
-
-      local template_group_roles = temp_definition[tgid]
-      if template_group_roles then
-        for _, role_entry_in_template in ipairs(template_group_roles) do
-          loop_watchdog = loop_watchdog + 1
-          if (loop_watchdog > template_size + AB_const.LOOP_MAX + AB_const.GROUP_SIZE * effective_max_groups) then
-            AB_util.debug("****[ERROR] AB_template.match (template loop): Watchdog. Placed by template: " .. players_placed_by_template)
-            watchdog_triggered_in_template = true
-            break
-          end
-
-          local role_to_fill = role_entry_in_template.role
-          local role_id_for_bin = AB_const.ROLE_CATEGORIES[role_to_fill]
-
-          if role_id_for_bin and bins[role_id_for_bin] and #bins[role_id_for_bin] > 0 then
-            if #wb_dist[tgid] < AB_const.GROUP_SIZE then
-              -- Pass current state of wb_dist[tgid] (list of player objects)
-              local picked_player_obj = AB_template.pick_player_for_slot(bins[role_id_for_bin], tgid, wb_dist[tgid], wb_dist)
-              if picked_player_obj then
-                table.insert(wb_dist[tgid], picked_player_obj) -- Store the full player object
-                table.insert(roles_not_taken[picked_player_obj.role], tgid) -- This stores the GID where the role is now filled
-                role_per_group[role_id_for_bin][tgid] = role_per_group[role_id_for_bin][tgid] + 1
-                players_placed_by_template = players_placed_by_template + 1
-                for _, g_entry in ipairs(group_ids_sorted_by_fullness) do
-                  if g_entry.id == tgid then
-                    g_entry.current_size_in_wb_dist = #wb_dist[tgid]
-                    break
-                  end
-                end
-              else
-                AB_util.debug("AB_template.match (template): Could not pick player for role " .. role_to_fill .. " in G" .. tgid)
-              end
-            else
-              AB_util.debug("AB_template.match (template): Wants role " .. role_to_fill .. " in G" .. tgid .. " but group is full in wb_dist.")
-            end
-          else
-            AB_util.debug("AB_template.match (template): No players in bin for role " .. role_to_fill .. " (ID: " .. tostring(role_id_for_bin) .. ") or invalid role_id for G" .. tgid)
-          end
-        end
-      end
-    end
+  local explicit_layout, career_move = fill_template(
+      temp_definition, effective_max_groups, bins, wb_dist, roles_not_taken, role_per_group)
+  if explicit_layout then
     for i=1, #group_ids_sorted_by_fullness do
       group_ids_sorted_by_fullness[i].current_size_in_wb_dist = #wb_dist[group_ids_sorted_by_fullness[i].id]
     end
@@ -420,7 +419,7 @@ function AB_template.match(wb_obj, wb_dist, roles_not_taken, bins, temp_definiti
       return (a.current_size_in_wb_dist < b.current_size_in_wb_dist or
          (a.current_size_in_wb_dist == b.current_size_in_wb_dist and a.id < b.id))
     end)
-    AB_util.debug("AB_template.match: After template fill, " .. players_placed_by_template .. " players placed. wb_dist total: " .. AB_util.size_wb(wb_dist))
+    AB_util.debug("AB_template.match: After template fill, wb_dist total: " .. AB_util.size_wb(wb_dist))
   end
 
     local total_players = wb_obj.player_count
@@ -539,6 +538,7 @@ function AB_template.match(wb_obj, wb_dist, roles_not_taken, bins, temp_definiti
   end
   AB_util.debug("AB_template.match: Final wb_dist total players: " .. AB_util.size_wb(wb_dist))
   if AutoBand.debugon then AB_util.print_wb(wb_dist) end
+  return explicit_layout, career_move
 end
 
 function AB_template.from_bins_spread(_wb_obj, wb_dist, roles_not_taken, bins, role_per_group, ngrp, group_ids_sorted_by_initial_fullness, max_players_to_place_in_this_phase)
