@@ -27,6 +27,7 @@ local function place()
     local x = WindowGetScreenPosition(shell)
     local scale = WindowGetScale(shell)
     local screen = GetScreenResolution()
+    if WindowGetScale(panel) ~= scale then WindowSetScale(panel,scale) end
     local right = x + (AutoBandWindow.WIDTH + width + 4) * scale <= screen
     WindowClearAnchors(panel)
     if right then
@@ -37,6 +38,10 @@ local function place()
         -- On a narrow screen keep Save and Cancel reachable.
         WindowAddAnchor(panel, "topright", shell, "topright", -4, 0)
     end
+end
+
+function D.Reposition()
+    if original then place() end
 end
 
 local function paint(i, selected)

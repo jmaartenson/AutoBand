@@ -16,7 +16,7 @@
         <Anchors><Anchor point="center" relativePoint="center" /></Anchors>
         <EventHandlers>
             <EventHandler event="OnInitialize" function="AutoBandWindow.Initialize" />
-            <EventHandler event="OnHidden" function="AutoBandWindowArrivals.Close" />
+            <EventHandler event="OnHidden" function="AutoBandWindow.OnHidden" />
         </EventHandlers>
         <Windows>
             <FullResizeImage name="$parentPageBacking" inherits="EA_FullResizeImage_TintableSolidBackground" layer="background" handleinput="false">
@@ -32,6 +32,26 @@
                     <Anchor point="bottomright" relativePoint="bottomright" />
                 </Anchors>
             </FullResizeImage>
+            <Window name="$parentLegacyBackground" inherits="EA_Window_DefaultBackgroundFrame" layer="background" show="false" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="32" /></Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" />
+                </Anchors>
+            </Window>
+            <FullResizeImage name="$parentLegacyShade" inherits="EA_FullResizeImage_TintableSolidBackground" show="false" layer="background" alpha="0.8" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="8" y="67" /></Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright"><AbsPoint x="-8" y="-72" /></Anchor>
+                </Anchors>
+                <TintColor r="0" g="0" b="0" />
+            </FullResizeImage>
+            <Window name="$parentLegacyRule" inherits="EA_Window_DefaultSeparator" show="false" layer="background" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="106" /></Anchor>
+                    <Anchor point="topright" relativePoint="topright"><AbsPoint x="0" y="106" /></Anchor>
+                </Anchors>
+            </Window>
+            <Window name="$parentLegacyTitle" inherits="EA_TitleBar_Default" show="false" />
             <Window name="$parentTitleBar" handleinput="false">
                 <Size><AbsPoint x="764" y="80" /></Size>
                 <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="8" y="6" /></Anchor></Anchors>
@@ -368,6 +388,55 @@
         </Windows>
     </Window>    <!-- AutoBandWindow -->
 
+    <!-- Root owns this native window so controls outside the main frame receive clicks. -->
+    <Window name="AutoBandLegacyExtras" inherits="EA_Window_Default" movable="true" layer="secondary" savesettings="false" show="false">
+        <Size><AbsPoint x="600" y="630" /></Size>
+        <Anchors><Anchor point="center" relativePoint="center" /></Anchors>
+        <Windows>
+            <Window name="$parentBackground" inherits="EA_Window_DefaultBackgroundFrame" layer="background" handleinput="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="32" /></Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright" />
+                </Anchors>
+            </Window>
+            <FullResizeImage name="$parentShade" inherits="EA_FullResizeImage_TintableSolidBackground" layer="background" handleinput="false" alpha="0.8">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="8" y="67" /></Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright"><AbsPoint x="-8" y="-8" /></Anchor>
+                </Anchors>
+                <TintColor r="0" g="0" b="0" />
+            </FullResizeImage>
+            <Window name="$parentTitleBar" inherits="EA_TitleBar_Default" />
+            <Button name="$parentClose" inherits="EA_Button_DefaultWindowClose">
+                <EventHandlers><EventHandler event="OnLButtonUp" function="AutoBandWindowLegacy.CloseMore" /></EventHandlers>
+            </Button>
+            <Window name="$parentOptions" show="false">
+                <Anchors>
+                    <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="67" /></Anchor>
+                    <Anchor point="bottomright" relativePoint="bottomright"><AbsPoint x="0" y="-12" /></Anchor>
+                </Anchors>
+            </Window>
+            <Button name="$parentOpenTemplate" inherits="EA_Button_DefaultResizeable">
+                <Size><AbsPoint x="232" y="39" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="306" y="159" /></Anchor></Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnPresetLabelClick" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowLegacy.OnTemplateHint" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                </EventHandlers>
+            </Button>
+            <Button name="$parentDefaults" inherits="EA_Button_DefaultResizeable" show="false">
+                <Size><AbsPoint x="185" y="39" /></Size>
+                <Anchors><Anchor point="bottomright" relativePoint="bottomright"><AbsPoint x="-20" y="-14" /></Anchor></Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindowLegacy.ResetExtra" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindowLegacy.OnDefaultsHint" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindowCommon.hide_tooltip" />
+                </EventHandlers>
+            </Button>
+        </Windows>
+    </Window>
+
     <Window name="AutoBandMapIcon" layer="default" movable="false" popable="false" savesettings="true">
         <Size>
             <AbsPoint x="32" y="32"/>
@@ -385,7 +454,7 @@
                     <AbsPoint x="32" y="32"/>
                 </Size>
                                 <EventHandlers>
-                                        <EventHandler event="OnLButtonUp" function="AutoBand.cmd_toggle_gui"/>
+                                        <EventHandler event="OnLButtonUp" function="AutoBand.HandleIconLeftClick"/>
                                         <EventHandler event="OnRButtonUp" function="AutoBand.HandleIconRightClick"/>
                                         <EventHandler event="OnMouseOver" function="AutoBand.OnIconMouseOver" />
                                         <EventHandler event="OnMouseLeave" function="AutoBand.OnIconMouseLeave" />

@@ -30,6 +30,7 @@ AutoBandWindow.HEIGHT = 698
 local FOOTER = { "PageDefaultsButton", "PresetLabel", "VersionLabel" }
 
 local C = AutoBandWindowCommon
+local legacy = AutoBandWindowLegacy
 local PM_CHECK = AutoBandWindow.name .. "PmBlockCheckBox"
 local PM_LABEL = AutoBandWindow.name .. "PmBlockLabel"
 local WB_CHECK = AutoBandWindow.name .. "WarbandCheckBox"
@@ -61,7 +62,9 @@ function AutoBandWindow.RefreshWarbandEnabledState()
         return false
     end
     LabelSetText(title_label_name, L"AutoBand")
-    LabelSetText(AutoBandWindow.warband_disabled_label_name, L"OFF")
+    local native = legacy and legacy.Active()
+    if native then legacy.Title(disabled) end
+    LabelSetText(AutoBandWindow.warband_disabled_label_name, native and L"WB OFF" or L"OFF")
     LabelSetTextColor(AutoBandWindow.warband_disabled_label_name, 255, 128, 64)
     WindowSetShowing(AutoBandWindow.warband_disabled_label_name, disabled)
     return true
@@ -75,13 +78,14 @@ function AutoBandWindow.RefreshGlobalStrip()
     end
     local blocking = AutoBand.is_pm_block_active()
     C.check(PM_CHECK, blocking)
-    C.label(PM_LABEL, "Block PMs", blocking and C.WARN or C.TEXT)
-    if AutoBandWindow.SelectedTab == AB_const.TABS_CHAT then
+    local native = legacy and legacy.Active()
+    C.label(PM_LABEL, native and "Block AutoBand PMs" or "Block PMs", blocking and C.WARN or C.TEXT)
+    if AutoBandWindow.SelectedTab == AB_const.TABS_CHAT or native then
         C.label(AutoBandWindowTools.name .. "PmLimitHeader",
             blocking and "Outgoing PMs (blocked)" or "Outgoing PMs", blocking and C.WARN or C.HEADER)
     end
     C.check(WB_CHECK, not is_warband_disabled())
-    C.label(WB_LABEL, "Warband", C.TEXT)
+    C.label(WB_LABEL, native and "Warband features" or "Warband", C.TEXT)
     AutoBandWindow.RefreshWarbandEnabledState()
     return true
 end
@@ -141,8 +145,13 @@ function AutoBandWindow.Initialize()
     AutoBandWindow.show_selected_tab()
 end
 
-function AutoBandWindow.Hide()
+function AutoBandWindow.OnHidden()
     if AutoBandWindowArrivals then AutoBandWindowArrivals.Close() end
+    if legacy then legacy.CloseMore() end
+end
+
+function AutoBandWindow.Hide()
+    AutoBandWindow.OnHidden()
     WindowSetShowing(AutoBandWindow.name, false)
 end
 
@@ -168,19 +177,23 @@ end
 
 -- Exactly one page visible; its tab pressed. Page Show() is the page entry: it also
 -- loads edit boxes from the saved values.
-function AutoBandWindow.show_selected_tab()
+function AutoBandWindow.show_selected_tab(switching)
+    local classic = legacy and legacy.Active()
+    if classic then AutoBandWindow.SelectedTab = legacy.Tab(AutoBandWindow.SelectedTab) end
     if AutoBandWindowArrivals and AutoBandWindow.SelectedTab ~= AB_const.TABS_TOOLS then
         AutoBandWindowArrivals.Close()
     end
     if AutoBandWindow.Tabs[AutoBandWindow.SelectedTab] == nil then
         AutoBandWindow.SelectedTab = AB_const.TABS_TOOLS
     end
+    if classic then legacy.Page(AutoBandWindow.SelectedTab) end
     local shell_footer = AutoBandWindow.SelectedTab ~= AB_const.TABS_TEMPLATE
     for _, control in ipairs(FOOTER) do
-        WindowSetShowing(AutoBandWindow.name .. control, shell_footer)
+        local hide_preset = classic and legacy.Compact() and control == "PresetLabel"
+        WindowSetShowing(AutoBandWindow.name .. control, shell_footer and not hide_preset)
     end
     for index, tab in ipairs(AutoBandWindow.Tabs) do
-        if index ~= AutoBandWindow.SelectedTab then
+        if index ~= AutoBandWindow.SelectedTab and not (classic and legacy.ExtraVisible(index)) then
             WindowSetShowing(tab.window, false)
         end
         local selected = index == AutoBandWindow.SelectedTab
@@ -188,16 +201,30 @@ function AutoBandWindow.show_selected_tab()
         WindowSetShowing(tab.button .. "Active", selected)
     end
     local tab = AutoBandWindow.Tabs[AutoBandWindow.SelectedTab]
-    if tab.module then
+    if switching then
+        -- Never reload an editor or preset merely because its controls moved.
+        refresh_page(tab, {})
+        WindowSetShowing(tab.window, true)
+    elseif tab.module then
         tab.module.Show()
     else
         refresh_page(tab, { distance_changed = true, prefix_text_changed = true, pm_limit_changed = true })
         WindowSetShowing(tab.window, true)
     end
+    if classic then
+        if legacy.Compact() and tab.page == "config" then AutoBandWindowTemplate.RefreshPlacement({}) end
+        legacy.Refresh()
+        legacy.RefreshMore()
+    end
     -- RoR selects the first edit box on page entry. Keep Tab navigation intact
     -- and leave focus alone during ordinary refreshes.
     if tab.first_edit and type(WindowAssignFocus) == "function" and AutoBandWindow.showing() then
         WindowAssignFocus(tab.first_edit, false)
+    end
+    if classic and type(WindowAssignFocus) == "function" and AutoBandWindow.showing() then
+        for _, name in ipairs({"TemplateTabDistanceEditBox", "ConfigTabPrefixEditBox", "ToolsTabPmCountEditBox"}) do
+            WindowAssignFocus(AutoBandWindow.name .. name, false)
+        end
     end
     AutoBandWindow.RefreshGlobalStrip()
     AutoBandWindow.RefreshPresetLabel()
@@ -215,7 +242,13 @@ function AutoBandWindow.RefreshVisiblePage(opts)
     AutoBandWindow.RefreshPresetLabel()
     local tab = AutoBandWindow.Tabs[AutoBandWindow.SelectedTab]
     if tab then
-        refresh_page(tab, type(opts) == "table" and opts or {})
+        opts = type(opts) == "table" and opts or {}
+        refresh_page(tab, opts)
+        if legacy then legacy.RefreshMore(opts) end
+        if legacy and legacy.Compact() then
+            if tab.page == "config" then AutoBandWindowTemplate.RefreshPlacement(opts) end
+            legacy.Refresh()
+        end
     end
     return true
 end
@@ -239,8 +272,13 @@ end
 function AutoBandWindow.RefreshActionAvailability()
     if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
     local visible = window_exists(AutoBandWindow.name) and AutoBandWindow.showing()
+    if visible and legacy and legacy.Compact() then
+        if legacy.ExtraVisible(1) then AutoBandWindowTools.RefreshActionButtons(true) end
+        if legacy.ExtraVisible(AB_const.TABS_REALM) then AutoBandWindowRealm.RefreshActionButtons(true) end
+    end
     if visible and (AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS or AutoBandWindow.SelectedTab == AB_const.TABS_MEMBERS) then
         AutoBandWindowTools.RefreshActionButtons(true)
+        if legacy and legacy.Compact() then legacy.Refresh() end
         return true
     end
     AutoBandWindowTools.RefreshRecruitAction()
@@ -344,7 +382,8 @@ function AutoBandWindow.OnPageDefaults()
     if tab.module and type(tab.module.BeforePageDefaults) == "function" then
         tab.module.BeforePageDefaults()
     end
-    AutoBand.reset_settings_page(tab.page)
+    local layout = legacy and legacy.Active() and (legacy.Compact() and "oldlegacy" or "legacy") or nil
+    AutoBand.reset_settings_page(tab.page,layout)
     AutoBandWindow.RefreshVisiblePage({ prefix_text_changed = true, distance_changed = true, refresh_text_changed = true })
 end
 
@@ -359,6 +398,7 @@ local PAGE_DEFAULTS_TIPS = {
 }
 
 function AutoBandWindow.OnPageDefaultsMouseOver()
+    if legacy and legacy.Active() then return C.show_tooltip("Restore this tab's settings.") end
     local tab = AutoBandWindow.Tabs[AutoBandWindow.SelectedTab]
     local scope = tab and PAGE_DEFAULTS_TIPS[tab.page] or "this page"
     C.show_tooltip("Resets this tab's " .. scope .. ".")

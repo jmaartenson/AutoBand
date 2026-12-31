@@ -141,7 +141,8 @@ local template_control_tooltips = {
     ComboBoxLabel = "Saved group layouts and role settings.",
     RolesHeader = "Role caps for the whole warband.",
     PlacementHeader = "How Organize places players into groups.",
-    OrganizeHeader = "Organize actions and icon menu options.",
+    OrganizeHeader = "Organize with the default or selected template.",
+    IconHeader = "Choose what the AutoBand icon does.",
     ComboBox = "Template to edit or use.",
     DefaultCheckBox = "Template used by Organize WB.",
     DefaultLabel = "Template used by Organize WB.",
@@ -153,6 +154,8 @@ local template_control_tooltips = {
     ApplyButton = "Organizes using this layout.",
     MapIconCheckBox = "Shows the AutoBand icon.",
     MapIconLabel = "Shows the AutoBand icon.",
+    LeftClickOrganizeCheckBox = "Left-click the AutoBand icon to organize, right-click for settings.",
+    LeftClickOrganizeLabel = "Left-click the AutoBand icon to organize, right-click for settings.",
     AlgoLabel = "Spread evens roles out; Aggregate fills groups.",
     AlgoComboBox = "Spread evens roles out; Aggregate fills groups.",
     FocusLabel = "Keeps a role even across groups (Aggregate).",
@@ -377,12 +380,15 @@ function AutoBandWindowTemplate.Initialize()
     C.label(P .. "RolesHeader", "Role caps", C.HEADER)
     C.label(P .. "PlacementHeader", "Role spread", C.HEADER)
     C.label(P .. "OrganizeHeader", "Organize groups", C.HEADER)
+    C.label(P .. "IconHeader", "AutoBand icon", C.HEADER)
     C.label(P .. "DefaultLabel", "Use as default", C.TEXT)
     C.label(P .. "TanksLabel", "Tanks", C.TEXT)
     C.label(P .. "HealersLabel", "Healers", C.TEXT)
     C.label(P .. "DpsLabel", "DPS", C.TEXT)
     C.label(P .. "MapIconLabel", "Show icon", C.TEXT)
     ButtonSetCheckButtonFlag(P .. "MapIconCheckBox", true)
+    C.label(P .. "LeftClickOrganizeLabel", "Left-click to organize", C.TEXT)
+    ButtonSetCheckButtonFlag(P .. "LeftClickOrganizeCheckBox", true)
     ButtonSetCheckButtonFlag(AutoBandWindowTemplate.defaultcheckbox_name, true)
 
     ButtonSetDisabledFlag(AutoBandWindowTemplate.savebutton_name, true)
@@ -1054,7 +1060,11 @@ function AutoBandWindowTemplate.OnMapIconCheckBox()
     refresh_composition()
 end
 
-local LABEL_TARGETS = { MapIconLabel = "MapIcon" }
+function AutoBandWindowTemplate.OnLeftClickOrganizeCheckBox()
+    AutoBand.saved.left_click_organize = ButtonGetPressedFlag(P .. "LeftClickOrganizeCheckBox") == true
+end
+
+local LABEL_TARGETS = { MapIconLabel = "MapIcon", LeftClickOrganizeLabel = "LeftClickOrganize" }
 
 function AutoBandWindowTemplate.OnLabelClick()
     local base = LABEL_TARGETS[template_get_control_name_from_active_window() or ""]
@@ -1065,6 +1075,7 @@ end
 
 -- Placement settings ---------------------------------------------------------------------
 refresh_placement = function(opts)
+    C.check(P .. "LeftClickOrganizeCheckBox", AutoBand.saved.left_click_organize == true)
     refreshing = true
     local algo_index = 1
     for i, entry in ipairs(AutoBandWindowTemplate.algo_modes) do

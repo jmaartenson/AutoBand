@@ -2,13 +2,15 @@
 -- The constants
 
 AB_const = {}
-AB_const.VERSION = "0.9.90"
+AB_const.VERSION = "0.9.91"
 
 -- Store the key, independent of the dropdown order or label.
 AB_const.UI_THEMES = {
     { key = "iron", label = "Blood & Iron" },
     { key = "wildwood", label = "Wildwood" },
     { key = "moonrise", label = "Moonrise" },
+    { key = "legacy", label = "Legacy" },
+    { key = "oldlegacy", label = "Old Legacy" },
 }
 
 function AB_const.theme_index(key)

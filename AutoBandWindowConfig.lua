@@ -204,7 +204,12 @@ end
 
 function AutoBandWindowConfig.refresh_dps_weights()
     local inactive = saved("autokick_enabled") and "" or "(Auto enforce off)"
-    setting_caption("DpsWeightingLabel", "DpsWeightingNoteLabel", "Split DPS caps", inactive)
+    local text = "Split DPS caps"
+    if AutoBandWindowLegacy and AutoBandWindowLegacy.Compact() then
+        local s = AutoBand.saved
+        text = "DPS Weight when " .. s.max_tanks .. "-" .. s.max_healers .. "-" .. s.max_dps
+    end
+    setting_caption("DpsWeightingLabel", "DpsWeightingNoteLabel", text, inactive)
     C.label(P .. "MaxMdpsValueLabel", tostring(AutoBand.saved.max_mdps))
     C.label(P .. "MaxRdpsValueLabel", tostring(AutoBand.saved.max_rdps))
     C.check(P .. "DpsWeightingCheckBox", saved("dps_weighting_enabled"))
@@ -513,7 +518,7 @@ function AutoBandWindowConfig.Refresh(opts)
     C.check(P .. "BackFillCheckBox", saved("backfill_enabled"))
     C.check(P .. "BackFillNoHeadsUpsCheckBox", saved("backfill_no_headsups_enabled"))
     C.check(P .. "KickIgnoreCheckBox", saved("autokick_ignorelist_enabled"))
-    C.label(P .. "AutoKickStealthersLabel", AB_const.GetAutoKickStealthersLabel("Remove"), C.TEXT)
+    C.label(P .. "AutoKickStealthersLabel", AB_const.GetAutoKickStealthersLabel(AutoBandWindowLegacy and AutoBandWindowLegacy.Compact() and "AKick" or "Remove"), C.TEXT)
     C.check(P .. "KickStealthersCheckBox", saved("autokick_we_wh_enabled"))
     AutoBandWindowConfig.RefreshMembers()
     AutoBandWindowConfig.refresh_social_controls()

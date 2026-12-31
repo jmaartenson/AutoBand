@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.91] - 2026-12-31 - Wholdar
+
+### Added
+- Two new themes, Legacy and Old Legacy, bringing back the old UIs.
+- Option to organize your WB by left-clicking the AutoBand icon (`/ab org`).
+
 ## [0.9.90] - 2026-12-30 - Wholdar
 
 ### Added

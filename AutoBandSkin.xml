@@ -54,6 +54,20 @@
                 </FullResizeImage>
             </Windows>
         </Window>
+        <Button name="AutoBandLegacyTab" inherits="EA_Button_Tab">
+            <TextOffset x="0" y="5" />
+        </Button>
+        <Button name="AutoBandLegacyAction" inherits="EA_Button_Default" font="font_clear_small_bold" textalign="center" handleinput="true">
+            <TextOffset x="0" y="0" />
+            <Size><AbsPoint x="95" y="28" /></Size>
+            <TextColors>
+                <Normal r="218" g="201" b="173" />
+                <NormalHighlit r="255" g="241" b="204" />
+                <Pressed r="255" g="213" b="134" />
+                <PressedHighlit r="255" g="235" b="183" />
+                <Disabled r="144" g="155" b="166" />
+            </TextColors>
+        </Button>
         <Button name="AutoBandNav" inherits="EA_Button_Default" font="font_clear_medium_bold" textalign="leftcenter" handleinput="true">
             <TextOffset x="14" y="0" />
             <Size><AbsPoint x="168" y="46" /></Size>

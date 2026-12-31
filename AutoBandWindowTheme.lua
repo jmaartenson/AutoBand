@@ -41,10 +41,16 @@ local skins = {
     },
 }
 
+-- Both native layouts use the original grey labels, gold headings and blue links.
+local native_palette = {
+    TEXT = {225,225,225}, DIM = {150,150,150}, HEADER = {255,204,102},
+    LINK = {140,190,255}, LINK_HOVER = {215,235,255},
+}
+
 local panels = {
     Tools = {"SearchRole", "Organize", "Kick", "PmLimit"},
     Realm = {"Stats", "Leaders", "Data", "Groups"},
-    Template = {"ComboBox", "Roles", "Placement", "Organize"},
+    Template = {"ComboBox", "Roles", "Placement", "Organize", "Icon"},
     Config = {"Composition", "Social", "Remove", "Chat"},
     Recruitment = {"Format", "Preview"},
 }
@@ -82,7 +88,7 @@ end
 -- The full slices end in a bright leaf or star. Use just the gradient
 -- behind right-aligned text, preview arrows and longer sidebar labels.
 local plain_bands = {
-    ToolsTabOrganize = true, TemplateTabRoles = true, RealmTabData = true,
+    ToolsTabOrganize = true, TemplateTabRoles = true, TemplateTabIcon = true, RealmTabData = true,
     RealmTabGroups = true, RecruitmentTabFormat = true, RecruitmentTabPreview = true,
 }
 local long_tabs = {config=true, chat=true, templates=true, recruitment=true, placement=true}
@@ -103,11 +109,13 @@ local function art(prefix, suffix, plain_width, height)
 end
 
 local function apply(key)
-    local p = skins[key]
+    local classic = key == "legacy" or key == "oldlegacy"
+    local p = classic and skins.iron or skins[key]
     current = p
-    C.apply_palette(p.palette)
+    C.apply_palette(classic and native_palette or p.palette)
     C.color(shell .. "TitleBarText", p.title)
     tint(shell .. "PageBacking", p.base)
+    WindowSetShowing(shell .. "PageBacking", not classic)
     tint(shell .. "GlobalStripBacking", p.sidebar)
     for _, name in ipairs({"MembersDivider", "PlacementDivider", "GlobalStripSeparator"}) do
         tint(shell .. name, p.rule)
@@ -117,7 +125,7 @@ local function apply(key)
     art(shell .. "TitleBar", "")
     art(shell, "Field")
     art(shell, "Sidebar")
-    AutoBandWindowTools.RefreshRecruitTexture(key)
+    AutoBandWindowTools.RefreshRecruitTexture(classic and "iron" or key)
 
     for _, tab in ipairs(AutoBandWindow.Tabs) do
         local active = tab.button .. "Active"
@@ -134,6 +142,7 @@ local function apply(key)
         for _, name in ipairs(frames) do
             local id = page .. "Tab" .. name
             local frame = shell .. id .. "Frame"
+            WindowSetShowing(frame, not classic)
             tint(frame .. "Field", p.panel)
             tint(frame .. "Band", p.band)
             tint(frame .. "Accent", p.accent)
@@ -145,6 +154,7 @@ local function apply(key)
     tint(shell .. "RecruitmentTabLfgRule", p.underline)
     for _, name in ipairs(dialogs) do Theme.StyleDialog(name) end
     Theme.StyleArrivals()
+    if AutoBandWindowLegacy then AutoBandWindowLegacy.Apply(key) end
 end
 
 function Theme.Initialize()
@@ -156,6 +166,14 @@ function Theme.Initialize()
     ComboBoxSetSelectedMenuItem(combo, index)
     apply(AB_const.UI_THEMES[index].key)
     loading = false
+end
+
+function Theme.Select(index)
+    if not AB_const.UI_THEMES[index] then return end
+    loading = true
+    ComboBoxSetSelectedMenuItem(combo,index)
+    loading = false
+    Theme.OnChanged()
 end
 
 function Theme.OnChanged()

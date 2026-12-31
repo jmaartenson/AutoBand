@@ -11,17 +11,24 @@ The addon packages do not include external scripts.
 ## Use
 
 Click the AutoBand icon and open **Warband**. Choose which channels your recruitment messages should go to and click **Search now**.
+In either legacy layout, use **Tools** and **Manual Search**.
 
-Use **Theme** in the header to switch between Blood & Iron (the default look), Wildwood and Moonrise.
+Click **Theme** to change the look. Blood & Iron, Wildwood and Moonrise use the sidebar.
+**Legacy** brings back the four tabs from 0.9.84. **Old Legacy** has the three tabs from 0.9.82.
+Both have a **More** button in the title bar for newer settings, including the recruitment editor and career slots.
 
-The Recruit icon lets you advertise with one click. You can turn it off on the **Warband** tab.
+To run `/ab org` from the AutoBand icon, tick **Left-click to organize** under **Role spread** or **More**.
+Right-click the icon and choose **Open AutoBand Window** to get back to settings.
 
-Click **Arrivals** on the **Warband** tab to change the arrival order. For example, if someone disconnects and rejoins, you can give them their old spot back.
+The Recruit icon lets you advertise with one click. Turn it off under **Warband** or **More**.
+
+Click **Arrivals** to change the arrival order, for example if someone disconnects and rejoins.
+It's on **Warband** in the sidebar, **Tools** in Legacy and **More** in Old Legacy.
 
 In **Recruitment**, choose a preset or write your own recruitment message. Hover over any tag to see what it does.
 You can preview your message at the bottom of the page.
 
-In **Templates**, tick **Career slots** and right-click a slot to reserve it for a specific career.
+Tick **Career slots** in **Templates** or **More**. Right-click a slot in the template to reserve it for a specific career.
 You can mix roles and careers in the same warband.
 
 If AutoBand's tells trigger mutes, enable Block PMs or use `/ab nopm on`. `/ab nopm off` allows them again.

@@ -447,6 +447,7 @@ function AutoBand.init()
 
     -- E) ICON & SOCIAL PRIORITY
     if AutoBand.saved.displayicon                 == nil then AutoBand.saved.displayicon                 = true                              end
+    if type(AutoBand.saved.left_click_organize) ~= "boolean" then AutoBand.saved.left_click_organize = false end
     if type(AutoBand.saved.show_recruit_button) ~= "boolean" then AutoBand.saved.show_recruit_button = true end
     if AutoBand.saved.right_click_organize_include_templates == nil then AutoBand.saved.right_click_organize_include_templates = false end
     AutoBand.saved.right_click_organize = nil
@@ -4111,7 +4112,8 @@ function AutoBand.OnBattleGroupDataChanged()
 end
 
 function AutoBand.refresh_recruitment_preview()
-    if AutoBandWindow and AutoBandWindow.SelectedTab == AB_const.TABS_RECRUITMENT then
+    if AutoBandWindow and (AutoBandWindow.SelectedTab == AB_const.TABS_RECRUITMENT or
+        (AutoBandWindowLegacy and AutoBandWindowLegacy.ExtraVisible(AB_const.TABS_RECRUITMENT))) then
         AutoBand.refresh_settings_ui()
     end
 end
@@ -5206,6 +5208,8 @@ end
 -- Block AutoBand PMs, warband enablement, presets/layout/default preset, custom
 -- roles, monitored markgroups and the default markgroup, and the map icon. The
 -- preset is marked modified only when a preset-captured setting actually changed.
+-- Keep reset helpers in this block to stay under Lua 5.1's chunk-local limit.
+do
 local page_defaults = {}
 
 -- A sidebar reset touches only the settings on that page.
@@ -5269,11 +5273,14 @@ function page_defaults.config(s, quiet)
     AutoBand.set_friend_priority_mode(AB_const.DEFAULT_FRIEND_PRIORITY_MODE, quiet)
 end
 
-function page_defaults.members(s, quiet)
+local function reset_member_filters(s)
     s.kick_func_enabled = type(s.kick_func_enabled) == "table" and s.kick_func_enabled or {}
     for fid, value in pairs(AB_const.KICK_FUNC_DEFAULT) do
         s.kick_func_enabled[fid] = value
     end
+end
+
+local function reset_removal_rules(s, quiet)
     AutoBand.set_autokick_toofar_enabled(AB_const.AUTOKICKTOOFAR, quiet)
     s.toofar_radius_setting = AB_const.DEFAULT_SAVED_TOOFAR_RADIUS_SETTING
     s.autokick_period = AB_const.KICK_PERIOD
@@ -5282,16 +5289,29 @@ function page_defaults.members(s, quiet)
     AutoBand.set_use_common_race_names(AB_const.USE_COMMON_RACE_NAMES == true, quiet)
 end
 
+function page_defaults.members(s, quiet)
+    reset_member_filters(s)
+    reset_removal_rules(s, quiet)
+end
+
 function page_defaults.recruitment()
     AB_recruitment.reset()
 end
 
-function page_defaults.chat(s)
-    AutoBand.set_pm_limit(true, AB_const.PM_LIMIT_COUNT, AB_const.PM_LIMIT_SECONDS, AB_const.PM_LIMIT_MINUTES)
+local function reset_prefix(s)
     s.prefix_text = AB_const.DEFAULT_PREFIX_TEXT
     s.prefix_color_name = AB_const.DEFAULT_PREFIX_COLOR_NAME
     s.prefix_use_guild = AB_const.DEFAULT_PREFIX_USE_GUILD
     s.lead_color_name = AB_const.DEFAULT_LEAD_COLOR_NAME
+end
+
+local function reset_pm_limit()
+    AutoBand.set_pm_limit(true, AB_const.PM_LIMIT_COUNT, AB_const.PM_LIMIT_SECONDS, AB_const.PM_LIMIT_MINUTES)
+end
+
+function page_defaults.chat(s)
+    reset_pm_limit()
+    reset_prefix(s)
 end
 
 function page_defaults.realm(s)
@@ -5315,7 +5335,7 @@ end
 
 AutoBand.SETTINGS_PAGES = { "tools", "members", "templates", "config", "placement", "recruitment", "chat", "realm" }
 
-function AutoBand.reset_settings_page(page)
+function AutoBand.reset_settings_page(page, layout)
     local reset = page_defaults[page]
     if type(reset) ~= "function" or type(AutoBand.saved) ~= "table" then
         return false
@@ -5325,7 +5345,27 @@ function AutoBand.reset_settings_page(page)
     local dirty_before = AutoBand.template_settings_dirty
     local editor_modified_before = type(AutoBandWindowTemplate) == "table" and AutoBandWindowTemplate.modified or nil
     local normal_before = s.normal_template_settings
-    reset(s, { silent = true, skip_gui_refresh = true })
+    local quiet = { silent = true, skip_gui_refresh = true }
+    reset(s, quiet)
+    -- Historical tabs combine only parts of Members, Role spread and Chat.
+    if layout == "legacy" or layout == "oldlegacy" then
+        if page == "tools" then
+            reset_member_filters(s)
+            if layout == "legacy" then
+                reset_pm_limit()
+            else
+                AutoBand.set_wbleader_tell_alert_enabled(false, quiet)
+            end
+        elseif page == "config" then
+            reset_removal_rules(s, quiet)
+            if layout == "legacy" then
+                reset_prefix(s)
+            else
+                s.org_algo_mode = AB_const.DEFAULT_ORG_ALGO
+                AutoBand.set_guild_grouping_enabled(AB_const.GUILD_GROUPING_ENABLED, quiet)
+            end
+        end
+    end
     -- min_rank and the social enabled flags stay legacy mirrors of the new values
     if type(AutoBand.sync_legacy_rank_requirement_fields) == "function" then
         AutoBand.sync_legacy_rank_requirement_fields(s)
@@ -5353,6 +5393,8 @@ function AutoBand.reset_settings_page(page)
     AutoBand.refresh_settings_ui({ prefix_text_changed = true, distance_changed = true })
     return true
 end
+
+end -- page defaults
 
 function AutoBand.update(elapsed)
     elapsed = tonumber(elapsed) or 0
@@ -6374,6 +6416,7 @@ function AutoBand.cmd_show(_args)
     AB_util.print("Block AutoBand PMs: " .. tostring(AutoBand.is_pm_block_active()))
     AutoBand.cmd_pm_limit()
     AB_util.print("Default template: " .. AutoBand.saved.default_template)
+    AB_util.print("Icon left-click: " .. (AutoBand.saved.left_click_organize and "Organize WB" or "Toggle AutoBand window"))
     AB_util.print("Right-click icon organize menu: always enabled")
     AB_util.print("Right-click icon menu includes template organize options: " .. tostring(AutoBand.saved.right_click_organize_include_templates))
     AB_util.print("WB-Leader tell alerts: " .. tostring(AutoBand.saved.wbleader_tell_alert_enabled == true))
@@ -7563,6 +7606,14 @@ local function AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, use_distan
     return true
 end
 
+function AutoBand.HandleIconLeftClick()
+    if AutoBand.saved and AutoBand.saved.left_click_organize == true then
+        AutoBand.cmd_organize({})
+    else
+        AutoBand.cmd_toggle_gui()
+    end
+end
+
 function AutoBand.ShowIconOrganizeMenu(options)
     if not AutoBand_L_CanUseContextMenu() then
         return false
@@ -7584,6 +7635,13 @@ function AutoBand.ShowIconOrganizeMenu(options)
 
     menu.CreateContextMenu(anchor, menuId, L"AutoBand")
     menu.AddMenuDivider(menuId)
+
+    -- Keep settings easy to reach when left-click is assigned to /ab org.
+    local open_first = include_open_window and AutoBand.saved and AutoBand.saved.left_click_organize == true
+    if open_first then
+        AutoBand_L_AddContextMenuItem(L"Open AutoBand Window", AutoBand_L_OpenMainWindow, false, menuId)
+        menu.AddMenuDivider(menuId)
+    end
 
     local added_organize_items = false
 
@@ -7652,10 +7710,8 @@ function AutoBand.ShowIconOrganizeMenu(options)
             AutoBand.set_warband_enabled(true)
         end, false, menuId)
     end
-    if include_open_window then
-        AutoBand_L_AddContextMenuItem(L"Open AutoBand Window", function()
-            AutoBand_L_OpenMainWindow()
-        end, false, menuId)
+    if include_open_window and not open_first then
+        AutoBand_L_AddContextMenuItem(L"Open AutoBand Window", AutoBand_L_OpenMainWindow, false, menuId)
     end
 
     -- Tools can be hidden and its button state stale. The click handler checks again.
@@ -7673,7 +7729,9 @@ end
 function AutoBand.HandleIconRightClick(options)
     PlaySound(GameData.Sound.BUTTON_CLICK)
     if not AutoBand.ShowIconOrganizeMenu(options) then
-        if not AutoBand.is_warband_enabled() then
+        if AutoBand.saved and AutoBand.saved.left_click_organize == true then
+            AutoBand_L_OpenMainWindow()
+        elseif not AutoBand.is_warband_enabled() then
             AB_util.print("Icon menu unavailable. Use /ab enable to re-enable warband features.")
         else
             AB_util.print("Icon organize menu unavailable. Running default organize.")
@@ -7718,20 +7776,14 @@ function AutoBand.OnIconMouseOver()
     Tooltips.CreateTextOnlyTooltip(SystemData.ActiveWindow.name)
 
     local warband_enabled = AutoBand.is_warband_enabled()
-    local tooltipText
-    if not warband_enabled then
-        tooltipText = L"AutoBand - WB OFF\n" ..
-                      L"Warband features disabled\n" ..
-                      L"LClick: Open AutoBand Window\n" ..
-                      L"RClick: AutoBand Menu"
+    local tooltipText = warband_enabled and L"AutoBand" or L"AutoBand - WB OFF\nWarband features disabled"
+    if AutoBand.saved and AutoBand.saved.left_click_organize == true then
+        tooltipText = tooltipText .. L"\nLClick: Organize WB (/ab org)\nRClick: Menu and settings"
     else
-        tooltipText = L"AutoBand\n" ..
-                      L"LClick: Open AutoBand Window\n" ..
-                      L"RClick: AutoBand Menu"
-    end
-
-    if warband_enabled then
-        tooltipText = tooltipText .. L"\nOrganize shortcuts: enabled"
+        tooltipText = tooltipText .. L"\nLClick: Open AutoBand Window\nRClick: AutoBand Menu"
+        if warband_enabled then
+            tooltipText = tooltipText .. L"\nOrganize shortcuts: enabled"
+        end
     end
 
     -- Set, finalize, and anchor the tooltip

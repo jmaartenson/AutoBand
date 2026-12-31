@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-<UiMod name="AutoBand" version="0.9.90" date="2026-12-30">
+<UiMod name="AutoBand" version="0.9.91" date="2026-12-31">
 	<Author name="Differential, Eowoyn, Botanich, Talladego, Wholdar, Ninjas and Kpihuss" email="no@way" />
 	<VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
 	<Description text="Automated Warband composition tool with role balancing, auto-kick rules, templates, and in-game GUI." />
@@ -37,6 +37,7 @@
         <File name="AB_template.lua"/>
         
         <File name="AutoBandWindowCommon.lua"/>
+        <File name="AutoBandWindowLegacy.lua"/>
         <File name="AutoBandWindowTheme.lua"/>
         <File name="AutoBandSkin.xml" />
         <File name="AutoBandWindowTemplate.xml" />
@@ -64,6 +65,7 @@
         <CreateWindow name="AutoBandWindowTemplateDeleteConfirm" show="false"/>
         <CreateWindow name="AutoBandWindowLeaderPromotionPopup" show="false"/>
         <CreateWindow name="AutoBandWindowScoreboardPreview" show="false"/>
+        <CreateWindow name="AutoBandLegacyExtras" show="false"/>
         <CallFunction name="AutoBandWindowTheme.Initialize"/>
     </OnInitialize>
 

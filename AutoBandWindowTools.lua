@@ -670,6 +670,7 @@ function AutoBandWindowTools.OnZoneVoteButton()
 end
 
 function AutoBandWindowTools.OnArrivalLink()
+    if AutoBandWindowLegacy then AutoBandWindowLegacy.CloseMore() end
     AutoBandWindowArrivals.Toggle()
 end
 
