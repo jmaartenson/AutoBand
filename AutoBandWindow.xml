@@ -13,7 +13,9 @@
 <Windows>
     <Window name="AutoBandWindow" inherits="EA_Window_Default" movable="true" layer="secondary" savesettings="false">
         <Size><AbsPoint x="780" y="698" /></Size>
-        <Anchors><Anchor point="center" relativePoint="center" /></Anchors>
+        <Anchors>
+            <Anchor point="center" relativePoint="center" relativeTo="Root"><AbsPoint x="0" y="-80" /></Anchor>
+        </Anchors>
         <EventHandlers>
             <EventHandler event="OnInitialize" function="AutoBandWindow.Initialize" />
             <EventHandler event="OnHidden" function="AutoBandWindow.OnHidden" />

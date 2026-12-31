@@ -7,7 +7,6 @@ local tools, tpl, cfg = shell.."ToolsTab", shell.."TemplateTab", shell.."ConfigT
 local changed, order, added = {}, {}, {}
 local tabs = {}
 local legacy, compact = false, false
-local native = {"LegacyTitle", "LegacyBackground", "LegacyShade", "LegacyRule"}
 local sidebar = {"Tabs", "TitleBar", "ThemeLabel", "ThemeComboBox", "GlobalStripBacking", "MembersDivider",
     "PlacementDivider", "GlobalStripSeparator", "Rim"}
 local sizes = { [1]=980, [2]=997, [3]=1042, [4]=763 }
@@ -528,33 +527,57 @@ function Layout.Refresh()
     end
 end
 
--- The old layouts had different heights on different tabs. Fit the largest
--- page at the current resolution, without scaling the independent Recruit icon.
+-- The five themes share a single native window. Save only a player move,
+-- never a temporary adjustment made to fit a larger page or smaller screen.
+local layout_key, placed
+local lift = { sidebar=80, legacy=121, oldlegacy=133 }
+
+function Layout.SavePosition()
+    local last = placed
+    placed = nil
+    if not last or not DoesWindowExist(shell) then return end
+    local x,y = WindowGetScreenPosition(shell)
+    if not x or not y or (math.abs(x-last.x)<0.5 and math.abs(y-last.y)<0.5) then return end
+    local saved = AutoBand.saved
+    saved.window_positions = saved.window_positions or {}
+    saved.window_positions[last.key] = {
+        x = math.max(0,math.min(1,x/last.sw)),
+        y = math.max(0,math.min(1,y/last.sh)),
+    }
+end
+
 local function resize(w,h)
     local W = AutoBandWindow
-    local scale = WindowGetScale("Root")
+    local root = WindowGetScale("Root")
     local sw,sh
-    if type(GetScreenResolution)=="function" then
-        sw,sh = GetScreenResolution()
-        if sw and sh and sw>0 and sh>0 then
-            scale = math.min(scale,sw/w,sh/h)
-        end
-    end
+    if type(GetScreenResolution)=="function" then sw,sh = GetScreenResolution() end
+    local valid = sw and sh and sw>0 and sh>0 and root>0
+    local scale = valid and math.min(root,sw/w,sh/h) or root
     local old_scale = WindowGetScale(shell)
-    if old_scale ~= scale or W.WIDTH ~= w or W.HEIGHT ~= h then
-        -- A dragged settings window can be anchored to either edge. Keep its
-        -- top left stable and move inward only as far as the new size needs.
-        local x,y = WindowGetScreenPosition(shell)
-        if old_scale ~= scale then WindowSetScale(shell,scale) end
+    local changed_size = old_scale~=scale or W.WIDTH~=w or W.HEIGHT~=h
+    if placed and not changed_size and placed.sw==sw and placed.sh==sh then return end
+    Layout.SavePosition()
+    if changed_size then
+        if old_scale~=scale then WindowSetScale(shell,scale) end
         W.WIDTH,W.HEIGHT = w,h
         WindowSetDimensions(shell,w,h)
-        if x and y and sw and sh and sw>0 and sh>0 and scale>0 and AutoBandWindow.showing() then
-            x = math.max(0,math.min(x,sw-w*scale))
-            y = math.max(0,math.min(y,sh-h*scale))
-            WindowClearAnchors(shell)
-            WindowAddAnchor(shell,"topleft","Root","topleft",x/scale,y/scale)
-        end
     end
+    if not valid or not layout_key or not W.showing() then return end
+    local positions = AutoBand.saved.window_positions
+    local p = positions and positions[layout_key]
+    -- Keep the Legacy title stationary when switching between different tab heights.
+    local base_height = layout_key=="legacy" and sizes[AB_const.TABS_TOOLS] or h
+    local x = p and p.x*sw or (sw-w*scale)/2
+    local y = p and p.y*sh or (sh-base_height*scale)/2-lift[layout_key]*scale
+    x = math.max(0,math.min(x,sw-w*scale))
+    y = math.max(0,math.min(y,sh-h*scale))
+    WindowClearAnchors(shell)
+    WindowAddAnchor(shell,"topleft","Root","topleft",x/root,y/root)
+    placed = {key=layout_key,x=x,y=y,sw=sw,sh=sh}
+end
+
+function Layout.FitSidebar()
+    resize(780,698)
 end
 
 local function pin(name,x,y,w,h)
@@ -659,14 +682,15 @@ end
 local function place_extra(h)
     local x,y = WindowGetScreenPosition(shell)
     local sw,sh = GetScreenResolution()
-    local scale = math.min(WindowGetScale("Root"),sw/600,sh/h)
+    local root = WindowGetScale("Root")
+    local scale = math.min(root,sw/600,sh/h)
     local right = x+AutoBandWindow.WIDTH*WindowGetScale(shell)+4
     local left = x-600*scale-4
     local target = right+600*scale<=sw and right or (left>=0 and left or sw-600*scale)
     WindowClearAnchors(extras)
     WindowSetScale(extras,scale)
     WindowSetDimensions(extras,600,h)
-    WindowAddAnchor(extras,"topleft","Root","topleft",math.max(0,target)/scale,math.max(0,math.min(y,sh-h*scale))/scale)
+    WindowAddAnchor(extras,"topleft","Root","topleft",math.max(0,target)/root,math.max(0,math.min(y,sh-h*scale))/root)
 end
 
 local function select_extra(id)
@@ -814,17 +838,26 @@ end
 function Layout.Apply(key)
     local W = AutoBandWindow
     local enabled = key=="legacy" or key=="oldlegacy"
-    if not legacy and not enabled then return end
+    -- WAR-64 can create the native frame visible despite show="false".
+    -- Set its visibility even on a fresh sidebar startup, before any drag.
+    WindowSetShowing(shell.."LegacyTitle",enabled)
+    WindowSetShowing(shell.."LegacyBackground",enabled)
+    WindowSetShowing(shell.."LegacyRule",key=="legacy")
+    WindowSetShowing(shell.."LegacyShade",key=="legacy")
+    Layout.SavePosition()
+    layout_key = enabled and key or "sidebar"
+    if not legacy and not enabled then
+        Layout.FitSidebar()
+        if AutoBandWindowArrivals then AutoBandWindowArrivals.Reposition() end
+        return
+    end
     Layout.CloseMore()
     local prior = W.SelectedTab
     if legacy then restore() end
     legacy, compact = enabled, key=="oldlegacy"
     tabs = {}
     for _,name in ipairs(sidebar) do WindowSetShowing(shell..name,not legacy) end
-    for _,name in ipairs(native) do WindowSetShowing(shell..name,legacy) end
     WindowSetShowing(tpl.."GridBands",not legacy)
-    WindowSetShowing(shell.."LegacyRule",legacy and not compact)
-    WindowSetShowing(shell.."LegacyShade",legacy and not compact)
     if legacy then
         local width, count, start = compact and 124 or 135, compact and 3 or 4, compact and 25 or 30
         local right = start + count*width
@@ -845,7 +878,7 @@ function Layout.Apply(key)
         if compact then old_config() else configuration() end
         configure_more()
     else
-        resize(780,698)
+        Layout.FitSidebar()
     end
     W.SelectedTab = Layout.Tab(prior)
     W.show_selected_tab(true)

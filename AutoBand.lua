@@ -356,6 +356,27 @@ function AutoBand.init()
     -- A) CORE "SAVED" TABLE & CUSTOM ROLES
     AutoBand.saved               = AutoBand.saved or {}
     AutoBand.saved.ui_theme = AB_const.UI_THEMES[AB_const.theme_index(AutoBand.saved.ui_theme)].key
+    -- The three sidebar skins share one position. Prefer the active skin
+    -- when importing the separate positions from the earlier test build.
+    local positions = AutoBand.saved.window_positions
+    AutoBand.saved.window_positions = {}
+    if type(positions) == "table" then
+        local function valid(key)
+            local p = positions[key]
+            if type(p) == "table" and type(p.x) == "number" and p.x >= 0 and p.x <= 1
+                and type(p.y) == "number" and p.y >= 0 and p.y <= 1 then
+                return { x = p.x, y = p.y }
+            end
+        end
+        local active = AutoBand.saved.ui_theme
+        local sidebar = valid("sidebar")
+        if not sidebar and active ~= "legacy" and active ~= "oldlegacy" then sidebar = valid(active) end
+        AutoBand.saved.window_positions = {
+            sidebar = sidebar or valid("iron") or valid("wildwood") or valid("moonrise"),
+            legacy = valid("legacy"),
+            oldlegacy = valid("oldlegacy"),
+        }
+    end
     AutoBand.saved.custom_roles  = AutoBand.saved.custom_roles or {}
     AB_recruitment.init()
     if AutoBand.saved.wbleader_min_members == nil then
@@ -13348,6 +13369,7 @@ function AutoBand.OnRemoveRole()
 end
 
 function AutoBand.Shutdown()
+    if AutoBandWindowLegacy then AutoBandWindowLegacy.SavePosition() end
     if AutoBand.WBLeaders and type(AutoBand.WBLeaders.CancelRefresh) == "function" then
         AutoBand.WBLeaders.CancelRefresh()
     end

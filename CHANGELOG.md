@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.94] - 2026-12-31 - Wholdar
+
+### Added
+- AutoBand now remembers the window position between sessions. The sidebar themes share one position, and each legacy theme has its own.
+
+### Fixed
+- Fixed the legacy title bar appearing over the sidebar themes when you moved the window.
+
 ## [0.9.93] - 2026-12-31 - Wholdar
 
 ### Fixed

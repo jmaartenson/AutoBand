@@ -147,7 +147,10 @@ end
 
 function AutoBandWindow.OnHidden()
     if AutoBandWindowArrivals then AutoBandWindowArrivals.Close() end
-    if legacy then legacy.CloseMore() end
+    if legacy then
+        legacy.SavePosition()
+        legacy.CloseMore()
+    end
 end
 
 function AutoBandWindow.Hide()
@@ -157,6 +160,7 @@ end
 
 function AutoBandWindow.Show()
     WindowSetShowing(AutoBandWindow.name, true)
+    if legacy and not legacy.Active() then legacy.FitSidebar() end
     AutoBandWindow.show_selected_tab()
 end
 

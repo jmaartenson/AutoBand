@@ -369,7 +369,7 @@ function AutoBandWindowTemplate.RefreshRightClickTemplateMenuState()
 
     ButtonSetPressedFlag(checkbox_name, AutoBand.saved.right_click_organize_include_templates == true)
     ButtonSetDisabledFlag(checkbox_name, false)
-    LabelSetTextColor(label_name, 225, 225, 225)
+    C.color(label_name, C.TEXT)
 end
 
 
