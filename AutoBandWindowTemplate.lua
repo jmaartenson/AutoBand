@@ -487,9 +487,9 @@ function AutoBandWindowTemplate.is_special_template(name)
 end
 
 -- Load and remember a template selection: restore its saved settings, then show its layout.
-function AutoBandWindowTemplate.load_template(name)
+function AutoBandWindowTemplate.load_template(name, display_only)
     AB_util.debug("Loading: " .. name)
-    if AutoBand then
+    if AutoBand and not display_only then
         if type(AutoBand.remember_active_template_selection) == "function" then
             name = AutoBand.remember_active_template_selection(name)
         else
@@ -504,7 +504,7 @@ function AutoBandWindowTemplate.load_template(name)
     local is_special = AutoBandWindowTemplate.is_special_template(name)
     local entry = AutoBand.saved.templates[name]
     careers_enabled = not is_special and type(entry) == "table" and type(entry.settings) == "table"
-        and entry.settings.enforce_careers == true
+        and entry.settings.enforce_careers == true and not AutoBand.career_enforcement_paused
     C.check(P .. "CareerCheckBox", careers_enabled)
     refresh_career_hint()
     ButtonSetDisabledFlag(AutoBandWindowTemplate.defaultcheckbox_name, is_special)
@@ -512,7 +512,7 @@ function AutoBandWindowTemplate.load_template(name)
         if (name == AB_const.CURRENT_WB) then
             temp = AB_template.from_wb(AutoBand.get_wb())
         elseif (name == AB_const.EMPTY_TEMPLATE) then
-            if type(AutoBand.restore_normal_template_settings) == "function" then
+            if not display_only and type(AutoBand.restore_normal_template_settings) == "function" then
                 AutoBand.restore_normal_template_settings({ silent = true, template_name = name })
             end
             temp = AB_const.EMPTY_WB_TEMPLATE
@@ -520,7 +520,7 @@ function AutoBandWindowTemplate.load_template(name)
         ButtonSetText(AutoBandWindowTemplate.deletebutton_name, L"Reset")
     else
         temp = AutoBand.saved.templates[name]
-        if type(AutoBand.apply_template_settings) == "function" then
+        if not display_only and type(AutoBand.apply_template_settings) == "function" then
             AutoBand.apply_template_settings(temp, { silent = true, template_name = name })
         end
         temp = temp.layout or temp
@@ -825,7 +825,7 @@ function AutoBandWindowTemplate.selected_combobox()
 end
 
 -- sets combobox to item called "name"
-function AutoBandWindowTemplate.set_combobox_item(name)
+local function select_item(name)
     local index = nil
     for i, v in ipairs(AutoBandWindowTemplate.combo_items) do
         if (v == name) then
@@ -834,8 +834,33 @@ function AutoBandWindowTemplate.set_combobox_item(name)
         end
     end
     if (index) then
+        refreshing = true
         ComboBoxSetSelectedMenuItem(AutoBandWindowTemplate.combobox_name, index)
-        AutoBandWindowTemplate.load_template(name)
+        refreshing = false
+        return true
+    end
+end
+
+function AutoBandWindowTemplate.set_combobox_item(name)
+    if select_item(name) then AutoBandWindowTemplate.load_template(name) end
+end
+
+-- Slash and icon commands already applied the settings. Mirror that choice
+-- without applying it again or clearing a draft on a routine sort.
+function AutoBandWindowTemplate.SyncSelection(name, explicit)
+    if not AutoBandWindowTemplate.role_labels_created then return end
+    if not explicit and AutoBandWindowTemplate.selected_combobox() == name then return end
+    if select_item(name) then AutoBandWindowTemplate.load_template(name, true) end
+end
+
+function AutoBandWindowTemplate.RefreshChoices(saved_name)
+    if not AutoBandWindowTemplate.role_labels_created then return end
+    local current = AutoBandWindowTemplate.selected_combobox()
+    AutoBandWindowTemplate.refresh_gui()
+    if current == saved_name then
+        AutoBandWindowTemplate.SyncSelection(current, true)
+    else
+        select_item(current)
     end
 end
 

@@ -609,6 +609,7 @@ function Layout.CloseMore()
     section_id = nil
     WindowSetShowing(extras,false)
     ButtonSetPressedFlag(toggle,false)
+    if AutoBandWindowArrivals then return AutoBandWindowArrivals.SetCovered(false) end
 end
 
 function Layout.MoreHint()
@@ -625,8 +626,7 @@ end
 
 function Layout.ResetExtra()
     if not section_id or section_id==1 then return end
-    AutoBand.reset_settings_page(AutoBandWindow.Tabs[section_id].page)
-    Layout.RefreshMore({prefix_text_changed=true, pm_limit_changed=true, refresh_text_changed=true})
+    AutoBand.reset_settings_page(AutoBandWindow.Tabs[section_id].page, compact and "oldlegacy" or "legacy")
 end
 
 function Layout.RefreshMore(opts)
@@ -665,6 +665,7 @@ end
 
 local function select_extra(id)
     if not legacy or not extra_tabs[id] then return end
+    if not section_id and AutoBandWindowArrivals then AutoBandWindowArrivals.SetCovered(true) end
     section_id = id
     local option = id==1
     place_extra(option and (compact and 570 or 265) or 672)
@@ -677,7 +678,11 @@ local function select_extra(id)
     WindowSetShowing(extras,true)
     ButtonSetPressedFlag(toggle,true)
     if id==AB_const.TABS_REALM then AutoBandWindowRealm.RebuildGroupChoices() end
-    Layout.RefreshMore({distance_changed=true, prefix_text_changed=true, pm_limit_changed=true, refresh_text_changed=true})
+    if id==AB_const.TABS_RECRUITMENT then
+        AutoBandWindowRecruitment.Show()
+    else
+        Layout.RefreshMore({distance_changed=true, prefix_text_changed=true, pm_limit_changed=true, refresh_text_changed=true})
+    end
     local field = option and (compact and tpl.."DistanceEditBox" or nil) or AutoBandWindow.Tabs[id].first_edit
     if field and type(WindowAssignFocus)=="function" then WindowAssignFocus(field,false) end
 end

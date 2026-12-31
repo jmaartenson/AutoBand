@@ -76,6 +76,14 @@ function D.Close()
     WindowSetShowing(panel, false)
 end
 
+function D.SetCovered(covered)
+    if not original then return false end
+    if covered then stop_drag() else place() end
+    WindowSetShowing(panel, not covered)
+    if not covered then D.Refresh() end
+    return true
+end
+
 local function can_edit()
     return AutoBand.inWarband and AutoBand.is_warband_enabled() and AutoBand.is_wb_leader()
 end

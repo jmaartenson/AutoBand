@@ -1134,8 +1134,25 @@ function command_queue.allowed(entry)
     return true
 end
 
+-- Both the reason and the removal depend on the caps used to make the decision.
+-- Compare at dispatch so presets, resets and split-DPS edits take the same path.
+function command_queue.bind_career_rule(rule, members, count, self_key)
+    if type(rule) ~= "table" or not rule.enforce_careers then return rule end
+    local s = AutoBand.saved
+    local bound = { decision = {
+        members = members, count = count, self_key = self_key,
+        tanks = s.max_tanks, healers = s.max_healers, dps = s.max_dps, split = s.dps_weighting_enabled,
+        mdps = s.max_mdps, rdps = s.max_rdps, backfill = s.backfill_enabled,
+    } }
+    -- Keep the shared rule immutable. Its flags still cancel both queued commands.
+    for key, value in pairs(rule) do bound[key] = value end
+    return bound
+end
+
 function command_queue.prepare(entry)
     if not command_queue.allowed(entry) then return false end
+    local decision = type(entry.rule) == "table" and entry.rule.decision
+    if decision and not command_queue.career_decision_current(decision) then return false end
     if entry.source == "partynote_clear" and not command_queue.can_clear_note() then return false end
     if entry.channel_key then
         -- Slot numbers can change without a notification between two sends.
@@ -1445,6 +1462,7 @@ function AutoBand.set_autokick_toofar_enabled(new_state, opts)
     return changed
 end
 
+do -- template snapshots
 local TEMPLATE_SNAPSHOT_VERSION = 4
 
 local function template_bool(v)
@@ -1498,11 +1516,11 @@ function AutoBand.template_color_name(v, fallback)
     return lowered
 end
 
-function AutoBand.template_get_layout(template_data)
+function AutoBand.template_get_layout(template_data, roles_only)
     if type(template_data) ~= "table" then return nil end
     local layout = type(template_data.layout) == "table" and template_data.layout or template_data
     local settings = template_data.settings
-    if settings and settings.enforce_careers == true then return layout end
+    if not roles_only and settings and settings.enforce_careers == true then return layout end
     -- A disabled preset can retain its slot choices for later editing. Strip
     -- only the optional career field from the copy handed to the organizer.
     local result
@@ -1549,9 +1567,9 @@ function AutoBand.normalize_template_selection(name)
     return AB_const.EMPTY_TEMPLATE
 end
 
-function AutoBand.remember_active_template_selection(name)
+function AutoBand.remember_active_template_selection(name, keep_pause)
     local resolved = AutoBand.normalize_template_selection(name)
-    AutoBand.career_enforcement_paused = nil
+    if not keep_pause then AutoBand.career_enforcement_paused = nil end
     if resolved ~= AutoBand.template_active_key then AutoBand.cancel_career_commands() end
     AutoBand.template_active_key = resolved
     if type(AutoBand.saved) == "table" then
@@ -1928,6 +1946,7 @@ function AutoBand.apply_template_settings(template_data, opts)
 
     return changed
 end
+end -- template snapshots
 
 local function purge_warband_commands()
     AutoBand.cmd_current = nil
@@ -1967,6 +1986,26 @@ local function get_wbdata_and_count()
         end
     end
     return wbdata, count
+end
+
+-- A replacement may reach the roster before BATTLEGROUP_UPDATED. Only read
+-- the live names when a career tell or kick is actually due for dispatch.
+function command_queue.career_decision_current(decision)
+    local s = AutoBand.saved
+    if decision.tanks ~= s.max_tanks or decision.healers ~= s.max_healers or decision.dps ~= s.max_dps
+        or decision.split ~= s.dps_weighting_enabled or decision.mdps ~= s.max_mdps or decision.rdps ~= s.max_rdps
+        or decision.backfill ~= s.backfill_enabled then return false end
+    local roster, count = get_wbdata_and_count()
+    if not roster or count ~= decision.count then return false end
+    local seen = {}
+    for _, group in ipairs(roster) do
+        for _, player in ipairs(group.players or {}) do
+            local key = AutoBand.normalize_wb_player_name(player.name)
+            if not key or seen[key] or (key ~= decision.self_key and not decision.members[key]) then return false end
+            seen[key] = true
+        end
+    end
+    return true
 end
 
 local function count_wb_players()
@@ -2036,6 +2075,9 @@ local function build_roster_signature(wbdata)
                 lookup[key] = nil
             end
         end
+        -- A different member leaving can free a reserved slot. Let the next
+        -- enforcement pass choose again, even if the old target is still here.
+        AutoBand.cancel_career_commands()
         if count > 0 then command_queue.forget_departed_members(lookup) end
         AutoBand.wb_roster_generation = (tonumber(AutoBand.wb_roster_generation) or 0) + 1
         AutoBand.wb_roster_signature = tostring(AutoBand.wb_roster_generation)
@@ -3255,6 +3297,7 @@ function AutoBand.migrate_social_priority_saved_state()
     end
 end
 
+do -- module setup
 local function trim_string(raw)
     if raw == nil then
         return nil
@@ -3359,6 +3402,7 @@ if not AB_recruitment then load_autoband_module("AB_recruitment", "AB_recruitmen
 if not AB_careers then load_autoband_module("AB_careers", "AB_careers.lua") end
 load_autoband_module("AB_realmrank", "AB_realmrank.lua")
 load_autoband_module("AB_stats", "AB_stats.lua")
+end -- module setup
 
 function AutoBand.get_arrival_index(name_raw)
     if not AutoBand.wb_arrival_lookup or not AutoBand.wb_arrival_order then
@@ -5213,7 +5257,7 @@ do
 local page_defaults = {}
 
 -- A sidebar reset touches only the settings on that page.
-function page_defaults.tools(s)
+function page_defaults.tools(s, _quiet, layout)
     s.autonote_enabled = AB_const.AUTONOTE
     s.autoform_search_enabled = AB_const.AUTOFORM_SEARCH
     s.search_discord_req_enabled = AB_const.SEARCH_DISCORD_REQ
@@ -5224,7 +5268,7 @@ function page_defaults.tools(s)
     end
     s.notify_buffs_enabled = true
     s.printrole_enabled = AB_const.PRINTROLE
-    s.print_arrival_notify_tags_enabled = AB_const.PRINT_ARRIVAL_NOTIFY_TAGS
+    if layout ~= "oldlegacy" then s.print_arrival_notify_tags_enabled = AB_const.PRINT_ARRIVAL_NOTIFY_TAGS end
 end
 
 function page_defaults.templates(s)
@@ -5280,9 +5324,9 @@ local function reset_member_filters(s)
     end
 end
 
-local function reset_removal_rules(s, quiet)
+local function reset_removal_rules(s, quiet, layout)
     AutoBand.set_autokick_toofar_enabled(AB_const.AUTOKICKTOOFAR, quiet)
-    s.toofar_radius_setting = AB_const.DEFAULT_SAVED_TOOFAR_RADIUS_SETTING
+    if layout ~= "oldlegacy" then s.toofar_radius_setting = AB_const.DEFAULT_SAVED_TOOFAR_RADIUS_SETTING end
     s.autokick_period = AB_const.KICK_PERIOD
     AutoBand.set_autokick_rvrzone_enabled(AB_const.AUTOKICKRVRZONE, quiet)
     set_toggle("restrict_same_race", AB_const.RESTRICT_RACE, quiet)
@@ -5314,7 +5358,7 @@ function page_defaults.chat(s)
     reset_prefix(s)
 end
 
-function page_defaults.realm(s)
+function page_defaults.realm(s, quiet, layout)
     AutoBand.set_realmrank_lookup_enabled(true, { silent = true, skip_gui_refresh = true })
     local rr_const = AutoBand._realmrank_module and AutoBand._realmrank_module.const or {}
     s.realmrank_refresh_seconds = rr_const.REALMRANK_REFRESH_DEFAULT_SECONDS or 300
@@ -5330,7 +5374,7 @@ function page_defaults.realm(s)
             leaders.SetMinMembers(leaders.default_min_members or 6)
         end
     end
-    AutoBand.set_wbleader_tell_alert_enabled(false, { silent = true, skip_gui_refresh = true })
+    if layout ~= "oldlegacy" then AutoBand.set_wbleader_tell_alert_enabled(false, quiet) end
 end
 
 AutoBand.SETTINGS_PAGES = { "tools", "members", "templates", "config", "placement", "recruitment", "chat", "realm" }
@@ -5346,7 +5390,7 @@ function AutoBand.reset_settings_page(page, layout)
     local editor_modified_before = type(AutoBandWindowTemplate) == "table" and AutoBandWindowTemplate.modified or nil
     local normal_before = s.normal_template_settings
     local quiet = { silent = true, skip_gui_refresh = true }
-    reset(s, quiet)
+    reset(s, quiet, layout)
     -- Historical tabs combine only parts of Members, Role spread and Chat.
     if layout == "legacy" or layout == "oldlegacy" then
         if page == "tools" then
@@ -5357,7 +5401,7 @@ function AutoBand.reset_settings_page(page, layout)
                 AutoBand.set_wbleader_tell_alert_enabled(false, quiet)
             end
         elseif page == "config" then
-            reset_removal_rules(s, quiet)
+            reset_removal_rules(s, quiet, layout)
             if layout == "legacy" then
                 reset_prefix(s)
             else
@@ -5390,7 +5434,11 @@ function AutoBand.reset_settings_page(page, layout)
     end
     mark_partynote_dirty()
     AB_util.print("Restored " .. page .. " page defaults.")
-    AutoBand.refresh_settings_ui({ prefix_text_changed = true, distance_changed = true })
+    AutoBand.refresh_settings_ui({
+        prefix_text_changed = page == "chat" or (layout == "legacy" and page == "config"),
+        distance_changed = page == "placement",
+        refresh_text_changed = page == "realm",
+    })
     return true
 end
 
@@ -6968,7 +7016,10 @@ function AutoBand.cmd_organize(args)
     end
 
     local tpl_entry = AutoBand.saved.templates[tpl_to_use_key]
-    local tpl = AutoBand.template_get_layout(tpl_entry)
+    -- A plain sort (including distance) isn't an explicit request to resume
+    -- paused career slots. An explicitly named preset loads its saved rules.
+    local explicit_template = template_name_arg and string.lower(template_name_arg) ~= "distance"
+    local tpl = AutoBand.template_get_layout(tpl_entry, not explicit_template and AutoBand.career_enforcement_paused)
     if not tpl and tpl_to_use_key ~= AB_const.EMPTY_TEMPLATE then
         AB_util.print("[Warning] Template '" .. tostring(tpl_to_use_key) .. "' not found. Using empty layout.")
         tpl = nil -- AB_org.auto_organize and AB_template.match will handle nil as empty
@@ -6976,7 +7027,7 @@ function AutoBand.cmd_organize(args)
 
     if tpl_to_use_key == AB_const.EMPTY_TEMPLATE or tpl_to_use_key == AB_const.CURRENT_WB or tpl_entry ~= nil then
         if type(AutoBand.remember_active_template_selection) == "function" then
-            AutoBand.remember_active_template_selection(tpl_to_use_key)
+            AutoBand.remember_active_template_selection(tpl_to_use_key, not explicit_template)
         else
             AutoBand.template_active_key = tpl_to_use_key or AB_const.EMPTY_TEMPLATE
         end
@@ -6986,6 +7037,10 @@ function AutoBand.cmd_organize(args)
         AutoBand.restore_normal_template_settings({ silent = true, template_name = AB_const.EMPTY_TEMPLATE })
     elseif tpl_entry and type(AutoBand.apply_template_settings) == "function" then
         AutoBand.apply_template_settings(tpl_entry, { silent = true, template_name = tpl_to_use_key })
+    end
+
+    if AutoBandWindowTemplate and AutoBandWindowTemplate.SyncSelection then
+        AutoBandWindowTemplate.SyncSelection(tpl_to_use_key, explicit_template)
     end
 
     if organize_by_distance_param then
@@ -7288,6 +7343,7 @@ function AutoBand.group_leave_core()
     AutoBand.refresh_recruitment_preview()
 end
 
+do -- social priority commands
 local function next_social_priority_mode(current_mode)
     local normalized = normalize_social_priority_mode(current_mode, AB_const.SOCIAL_PRIORITY_MODE_OFF)
     local modes = AB_const.SOCIAL_PRIORITY_MODES or {
@@ -7389,6 +7445,7 @@ function AutoBand.cmd_toggle_guild_grouping(args)
     end
     AutoBand.set_guild_grouping_enabled(next_state)
 end
+end -- social priority commands
 
 function AutoBand.cmd_list_template(_args)
     AB_util.print("Default template " .. AutoBand.saved.default_template)
@@ -7415,6 +7472,9 @@ function AutoBand.cmd_save_template(args)
     if not AutoBand.valid_template_name(name) then return end
     if name == AutoBand.template_active_key then AutoBand.cancel_career_commands() end
     AutoBand.saved.templates[name] = AutoBand.build_template_snapshot(AB_template.from_wb(AutoBand.get_wb()))
+    if AutoBandWindowTemplate and AutoBandWindowTemplate.RefreshChoices then
+        AutoBandWindowTemplate.RefreshChoices(name)
+    end
     AB_util.print("Template '" .. name .. "' saved.")
 end
 
@@ -7441,6 +7501,9 @@ function AutoBand.cmd_apply_template(args)
         AutoBand.template_active_key = args[1]
     end
     AutoBand.apply_template_settings(AutoBand.saved.templates[args[1]], { silent = true, template_name = args[1] })
+    if AutoBandWindowTemplate and AutoBandWindowTemplate.SyncSelection then
+        AutoBandWindowTemplate.SyncSelection(args[1], true)
+    end
     AB_org.auto_organize(AutoBand.template_get_layout(AutoBand.saved.templates[args[1]]))
     AB_util.print("Template " .. args[1] .. " loaded")
 end
@@ -7486,6 +7549,7 @@ function AutoBand.cmd_toggle_wbleader_tell_alert(args)
     AutoBand.set_wbleader_tell_alert_enabled(requested)
 end
 
+do -- icon menu and tooltips
 local function AutoBand_L_CanUseContextMenu()
     local menu = EA_Window_ContextMenu
     return (type(menu) == "table")
@@ -7797,6 +7861,7 @@ function AutoBand.OnIconMouseLeave()
     AutoBand_L_RestoreTooltipFont()
     Tooltips.DestroyTooltip(SystemData.ActiveWindow.name)
 end
+end -- icon menu and tooltips
 
 function AutoBand.cmd_list_dump(_args)
     if AutoBand.saved.dumped_wb and AutoBand.saved.default_dump then
@@ -10126,7 +10191,8 @@ function AutoBand.auto_kick()
   -- Enqueue all pending kicks
   local kicked_any = false
   for name, decision in pairs(pending_kicks) do
-    if AutoBand.enqueue_kick(name, decision.reason, "autokick", decision.rule) then
+    local rule = command_queue.bind_career_rule(decision.rule, live_members_by_key, wb_player_count, self_key)
+    if AutoBand.enqueue_kick(name, decision.reason, "autokick", rule) then
       kicked_any = true
     end
   end
@@ -10184,6 +10250,7 @@ local function add_role_to_message(needed, available, singular_name_full, plural
     table.insert(message_parts, role_display_name_final)
 end
 
+do -- role icons
 local function strip_icon_token(icon_list, icon_token)
     if not icon_list or icon_list == "" or not icon_token or icon_token == "" then
         return icon_list or ""
@@ -10308,6 +10375,7 @@ function AutoBand.GetRoleIcons(role_key, generic_mode)
     end
     return icons_string
 end
+end -- role icons
 
 function command_queue.enqueue_advert(item, as_leader)
     local source = as_leader and "leader_recruit" or "recruit"
@@ -11346,6 +11414,7 @@ function AutoBand.cmd_refresh_social_cache(args)
     end
 end
 
+do -- open party and party notes
 local function resolve_open_flag(candidate)
     if type(candidate) ~= "table" then
         return nil
@@ -12634,6 +12703,7 @@ function AutoBand.is_open_party(snapshot)
     end
     return snapshot.is_open == true
 end
+end -- open party and party notes
 
 local STARTER_GUILD_NAMES = {
     ["the forces of destruction"] = true,

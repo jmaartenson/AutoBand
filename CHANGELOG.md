@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.92] - 2026-12-31 - Wholdar
+
+### Changed
+- Reduced the number of active local variables to stay within the 32-bit client's Lua limit.
+
+### Fixed
+- `/ab org` no longer turns Career slots back on.
+- Fixed cases where AutoBand could kick someone after a reserved spot opened up.
+- Fixed lost edits, incorrect resets and outdated recruitment previews in the legacy themes.
+- Templates saved with `/ab save` now show up immediately.
+
 ## [0.9.91] - 2026-12-31 - Wholdar
 
 ### Added

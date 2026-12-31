@@ -180,7 +180,7 @@ end
 function AutoBandWindow.show_selected_tab(switching)
     local classic = legacy and legacy.Active()
     if classic then AutoBandWindow.SelectedTab = legacy.Tab(AutoBandWindow.SelectedTab) end
-    if AutoBandWindowArrivals and AutoBandWindow.SelectedTab ~= AB_const.TABS_TOOLS then
+    if not switching and AutoBandWindowArrivals and AutoBandWindow.SelectedTab ~= AB_const.TABS_TOOLS then
         AutoBandWindowArrivals.Close()
     end
     if AutoBandWindow.Tabs[AutoBandWindow.SelectedTab] == nil then
@@ -201,8 +201,9 @@ function AutoBandWindow.show_selected_tab(switching)
         WindowSetShowing(tab.button .. "Active", selected)
     end
     local tab = AutoBandWindow.Tabs[AutoBandWindow.SelectedTab]
-    if switching then
-        -- Never reload an editor or preset merely because its controls moved.
+    if switching or (classic and legacy.Compact()) then
+        -- Old Legacy hosts the prefix, PM limits and distance in More.
+        -- Its main tabs must not reload the edit boxes in that window.
         refresh_page(tab, {})
         WindowSetShowing(tab.window, true)
     elseif tab.module then
@@ -384,7 +385,6 @@ function AutoBandWindow.OnPageDefaults()
     end
     local layout = legacy and legacy.Active() and (legacy.Compact() and "oldlegacy" or "legacy") or nil
     AutoBand.reset_settings_page(tab.page,layout)
-    AutoBandWindow.RefreshVisiblePage({ prefix_text_changed = true, distance_changed = true, refresh_text_changed = true })
 end
 
 local PAGE_DEFAULTS_TIPS = {

@@ -473,8 +473,10 @@ local function default_preset_name()
 end
 
 -- The checkbox is immediate. The three numbers are applied together.
+local loaded_count, loaded_seconds, loaded_minutes
 local function refresh_pm_limits()
     local s = AutoBand.saved
+    loaded_count, loaded_seconds, loaded_minutes = s.pm_limit_count, s.pm_limit_seconds, s.pm_limit_minutes
     C.set_edit(P .. "PmCountEditBox", tostring(s.pm_limit_count or AB_const.PM_LIMIT_COUNT))
     C.set_edit(P .. "PmSecondsEditBox", tostring(s.pm_limit_seconds or AB_const.PM_LIMIT_SECONDS))
     C.set_edit(P .. "PmMinutesEditBox", tostring(s.pm_limit_minutes or AB_const.PM_LIMIT_MINUTES))
@@ -512,7 +514,13 @@ function AutoBandWindowTools.RefreshPm(opts)
     C.label(P .. "PmCountLabel", "PMs", pm_color)
     C.label(P .. "PmSecondsLabel", "Within (s)", pm_color)
     C.label(P .. "PmMinutesLabel", "Pause (min)", pm_color)
-    if opts and opts.pm_limit_changed then refresh_pm_limits() end
+    -- A slash command may have changed these while another page was open.
+    -- Keep drafts when only the theme changed.
+    local s = AutoBand.saved
+    if (opts and opts.pm_limit_changed) or loaded_count ~= s.pm_limit_count
+        or loaded_seconds ~= s.pm_limit_seconds or loaded_minutes ~= s.pm_limit_minutes then
+        refresh_pm_limits()
+    end
 end
 
 function AutoBandWindowTools.RefreshMembers()
@@ -670,7 +678,7 @@ function AutoBandWindowTools.OnZoneVoteButton()
 end
 
 function AutoBandWindowTools.OnArrivalLink()
-    if AutoBandWindowLegacy then AutoBandWindowLegacy.CloseMore() end
+    if AutoBandWindowLegacy and AutoBandWindowLegacy.CloseMore() then return end
     AutoBandWindowArrivals.Toggle()
 end
 
@@ -712,6 +720,7 @@ function AutoBandWindowTools.OnDiscordReqCheckBox()
         AutoBand.mark_template_settings_modified()
     end
     AutoBandWindowTools.Refresh({})
+    AutoBand.refresh_recruitment_preview()
 end
 
 function AutoBandWindowTools.OnNoMicCheckBox()
@@ -725,6 +734,7 @@ function AutoBandWindowTools.OnNoMicCheckBox()
         AutoBand.saved.search_no_mic_enabled = want
         AB_util.print("Append \"no mic needed\" to searches: " .. tostring(want))
         AutoBand.mark_template_settings_modified()
+        AutoBand.refresh_recruitment_preview()
     end
 end
 
