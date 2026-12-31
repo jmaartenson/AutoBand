@@ -599,8 +599,14 @@ local function extra_page(id)
     return id==1 and options or AutoBandWindow.Tabs[id].window
 end
 
+function Layout.OptionsVisible()
+    return section_id==1
+end
+
+-- Options is a separate panel. Its section number also happens to be the
+-- Templates tab ID, but the grid always belongs to the main window.
 function Layout.ExtraVisible(id)
-    return section_id==id
+    return not Layout.OptionsVisible() and section_id==id
 end
 
 function Layout.CloseMore()
@@ -715,6 +721,8 @@ local function configure_more()
     local tw = compact and 135 or 170
     local edge = (600-#ids*tw)/2
     LabelSetText(extras.."TitleBarText",L"AutoBand - More")
+    -- A sibling button can draw through Options but lose clicks to it.
+    move(extras.."OpenTemplate",options,306,92)
     ButtonSetText(extras.."OpenTemplate",L"Open Templates")
     ButtonSetText(extras.."Defaults",L"Restore Defaults")
     native_window(extras.."Left","EA_Window_TabSeparatorLeftSide",extras,0,61,edge,6)

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.93] - 2026-12-31 - Wholdar
+
+### Fixed
+- Fixed the Open Templates button in both legacy themes.
+- The template grid no longer overlaps other tabs when More is open.
+
 ## [0.9.92] - 2026-12-31 - Wholdar
 
 ### Changed

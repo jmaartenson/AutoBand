@@ -274,7 +274,7 @@ function AutoBandWindow.RefreshActionAvailability()
     if AutoBandWindowArrivals then AutoBandWindowArrivals.Refresh() end
     local visible = window_exists(AutoBandWindow.name) and AutoBandWindow.showing()
     if visible and legacy and legacy.Compact() then
-        if legacy.ExtraVisible(1) then AutoBandWindowTools.RefreshActionButtons(true) end
+        if legacy.OptionsVisible() then AutoBandWindowTools.RefreshActionButtons(true) end
         if legacy.ExtraVisible(AB_const.TABS_REALM) then AutoBandWindowRealm.RefreshActionButtons(true) end
     end
     if visible and (AutoBandWindow.SelectedTab == AB_const.TABS_TOOLS or AutoBandWindow.SelectedTab == AB_const.TABS_MEMBERS) then
