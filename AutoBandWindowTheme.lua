@@ -41,7 +41,7 @@ local skins = {
     },
 }
 
--- Both native layouts use the original grey labels, gold headings and blue links.
+-- Both native layouts use grey labels, gold headings and blue links.
 local native_palette = {
     TEXT = {225,225,225}, DIM = {150,150,150}, HEADER = {255,204,102},
     LINK = {140,190,255}, LINK_HOVER = {215,235,255},
@@ -99,7 +99,7 @@ local function art(prefix, suffix, plain_width, height)
             if type(DynamicImageSetTextureDimensions) == "function" then
                 DynamicImageSetTextureDimensions(name, plain_width, height)
             else
-                selected = false -- keep the tinted backing on older clients
+                selected = false -- Use the tinted backing when texture sizing is unavailable.
             end
         end
         WindowSetShowing(name, selected)

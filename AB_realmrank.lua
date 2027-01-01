@@ -1,21 +1,6 @@
--- AB_realmrank.lua
--- Realm-rank support module.
---
--- Responsibilities:
--- 1) Load/parse AutoBand_RealmRank.csv and maintain in-memory snapshot tables.
--- 2) Resolve CR/RR rank requirement checks (including RR availability guards).
--- 3) Track generated time freshness and maintain fallback cache aging.
--- 4) Provide user-facing commands (/ab rrlookup, /ab online, /ab friends, /ab rank...).
---
--- Notes:
--- - This file intentionally centralizes RR behavior so command paths share one policy source.
--- - Keep behavior changes conservative: many systems depend on status strings and message text.
-
-if type(AutoBand) ~= "table" then
-    AutoBand = {}
-end
-
-local core = AutoBand._core_api or {}
+-- Realm-rank snapshots, eligibility, fallback cache and online groups.
+-- AutoBand.lua owns parsing helpers. Commands and timers load after this file.
+local core = AutoBand._core_api
 local rr_module = AutoBand._realmrank_module or {}
 AutoBand._realmrank_module = rr_module
 
@@ -43,7 +28,7 @@ local REALMRANK_REQUIREMENT_STEP = 5
 -- Runtime state initialization.
 function AutoBand.realmrank_init_runtime_state()
     AutoBand.rankreq_pending_notice_state = {}
-    AutoBand.rankreq_poller_warning_state = { status = nil, cooldown_ticks = 0 }
+    AutoBand.rankreq_poller_warning_state = {}
 
     AutoBand.realmrank_lookup = {}
     AutoBand.realmrank_name_lookup = {}
@@ -74,67 +59,9 @@ function AutoBand.realmrank_init_runtime_state()
     AutoBand._realm_rank_csv_rows = {}
 end
 
--- Shared primitive helpers. Prefer core-provided versions when available.
 local parse_first_integer = core.parse_first_integer
-if type(parse_first_integer) ~= "function" then
-    parse_first_integer = function(raw)
-        if raw == nil then
-            return nil
-        end
-        local t = type(raw)
-        if t == "number" then
-            if raw == raw then
-                return math.floor(raw)
-            end
-            return nil
-        end
-        if t ~= "string" then
-            local ok_str, raw_str = pcall(tostring, raw)
-            if not ok_str or raw_str == nil then
-                return nil
-            end
-            raw = raw_str
-        end
-        local matched = string.match(raw, "%-?%d+")
-        if not matched then
-            return nil
-        end
-        local as_number = tonumber(matched)
-        if as_number == nil then
-            return nil
-        end
-        return math.floor(as_number)
-    end
-end
-
 local trim_string = core.trim_string
-if type(trim_string) ~= "function" then
-    trim_string = function(raw)
-        if raw == nil then
-            return nil
-        end
-        local text = tostring(raw)
-        text = string.gsub(text, "^%s+", "")
-        text = string.gsub(text, "%s+$", "")
-        if text == "" then
-            return nil
-        end
-        return text
-    end
-end
-
 local uppercase_first_character_ascii = core.uppercase_first_character_ascii
-if type(uppercase_first_character_ascii) ~= "function" then
-    uppercase_first_character_ascii = function(text)
-        if type(text) ~= "string" or text == "" then
-            return text
-        end
-        local first = string.sub(text, 1, 1)
-        local rest = string.sub(text, 2)
-        return string.upper(first) .. rest
-    end
-end
-
 local function normalize_wb_player_name(name_raw)
     if type(AutoBand.normalize_wb_player_name) == "function" then
         return AutoBand.normalize_wb_player_name(name_raw)
@@ -145,52 +72,27 @@ local function normalize_wb_player_name(name_raw)
     return nil, nil
 end
 
-local function normalize_realmrank_character_id(raw)
-    local character_id = parse_first_integer(raw)
-    if character_id == nil or character_id <= 0 then
-        return nil
-    end
-    return character_id
+local function positive_id(raw)
+    local id = parse_first_integer(raw)
+    if id and id > 0 then return id end
+    return nil
 end
 
-local function normalize_realmrank_career_line(raw)
-    local career_line = parse_first_integer(raw)
-    if career_line == nil or career_line <= 0 then
-        return nil
-    end
-    return career_line
+local function normalized_field(raw)
+    local text = trim_string(raw)
+    return text and string.lower(text) or nil
 end
 
 local function normalize_realmrank_faction(raw)
-    local text = trim_string(raw)
-    if not text then
-        return nil
-    end
-    local ok_lower, lowered = pcall(string.lower, text)
-    if not ok_lower or lowered == nil then
-        return nil
-    end
-    if lowered == "order" then
-        return AB_const.ORDER
-    end
-    if lowered == "destruction" or lowered == "destro" then
-        return AB_const.DESTRUCTION
-    end
+    local value = normalized_field(raw)
+    if value == "order" then return AB_const.ORDER end
+    if value == "destruction" or value == "destro" then return AB_const.DESTRUCTION end
     return nil
 end
 
 local function normalize_realmrank_role(raw)
-    local text = trim_string(raw)
-    if not text then
-        return nil
-    end
-    local ok_lower, lowered = pcall(string.lower, text)
-    if not ok_lower or lowered == nil then
-        return nil
-    end
-    if lowered == AB_const.TANK or lowered == AB_const.HEALER or lowered == AB_const.MDPS or lowered == AB_const.RDPS then
-        return lowered
-    end
+    local value = normalized_field(raw)
+    if AB_const.ROLE_CATEGORIES[value] then return value end
     return nil
 end
 
@@ -612,7 +514,7 @@ local function parse_realmrank_csv_rows(rows)
             local career_icon = trim_string(row.CareerIcon)
             local faction = normalize_realmrank_faction(row.Faction)
             local role = normalize_realmrank_role(row.Role)
-            local character_id = normalize_realmrank_character_id(row.CharacterId)
+            local character_id = positive_id(row.CharacterId)
 
             if name_key and rr and rr >= 0 then
                 local display_name = uppercase_first_character_ascii(name_key)
@@ -733,9 +635,7 @@ local function is_realmrank_csv_auto_refresh_suppressed()
     return AutoBand.realmrank_csv_auto_refresh_suppressed == true
 end
 
-function AutoBand.is_realmrank_csv_auto_refresh_suppressed()
-    return is_realmrank_csv_auto_refresh_suppressed()
-end
+AutoBand.is_realmrank_csv_auto_refresh_suppressed = is_realmrank_csv_auto_refresh_suppressed
 
 function AutoBand.is_realmrank_soft_disabled()
     if AutoBand.realmrank_soft_disabled ~= true then
@@ -878,13 +778,12 @@ function AutoBand.realmrank_maybe_warn_requirement_snapshot(low_rank_enforcement
 
     local rr_warning_state = AutoBand.rankreq_poller_warning_state
     if type(rr_warning_state) ~= "table" then
-        rr_warning_state = { status = nil, cooldown_ticks = 0 }
+        rr_warning_state = {}
         AutoBand.rankreq_poller_warning_state = rr_warning_state
     end
 
     if not rr_requirement_active then
         rr_warning_state.status = nil
-        rr_warning_state.cooldown_ticks = 0
         return "disabled"
     end
 
@@ -915,7 +814,6 @@ function AutoBand.realmrank_maybe_warn_requirement_snapshot(low_rank_enforcement
     end
 
     rr_warning_state.status = status
-    rr_warning_state.cooldown_ticks = 0
     return status
 end
 
@@ -1522,26 +1420,15 @@ end
 
 local function normalize_saved_rank_requirement(raw_value, label)
     local n = tonumber(raw_value)
-    if n == nil then
-        return AB_const.MINIMUM_RANK
-    end
+    if n == nil then return AB_const.MINIMUM_RANK end
     n = math.floor(n)
-    if n < CAREER_RANK_REQUIREMENT_MIN then
-        AB_util.print("[Warning] Invalid " .. label .. " value (" .. tostring(raw_value) .. "). Clamping to " .. tostring(CAREER_RANK_REQUIREMENT_MIN) .. ".")
-        n = CAREER_RANK_REQUIREMENT_MIN
-    elseif n > AB_const.MAXIMUM_RANK then
-        AB_util.print("[Warning] Invalid " .. label .. " value (" .. tostring(raw_value) .. "). Clamping to " .. tostring(AB_const.MAXIMUM_RANK) .. ".")
-        n = AB_const.MAXIMUM_RANK
+    local rank = AutoBand.normalize_rank_requirement_value(n)
+    if n < CAREER_RANK_REQUIREMENT_MIN or n > AB_const.MAXIMUM_RANK then
+        AB_util.print("[Warning] Invalid " .. label .. " value (" .. tostring(raw_value) .. "). Clamping to " .. tostring(rank) .. ".")
+    elseif n ~= rank then
+        AB_util.print("[Warning] " .. label .. " " .. tostring(n) .. " is not a valid RR step; using " .. tostring(rank) .. ".")
     end
-    if n > CAREER_RANK_REQUIREMENT_MAX and (n % REALMRANK_REQUIREMENT_STEP) ~= 0 then
-        local snapped = CAREER_RANK_REQUIREMENT_MAX + REALMRANK_REQUIREMENT_STEP
-        if n > CAREER_RANK_REQUIREMENT_MAX + REALMRANK_REQUIREMENT_STEP then
-            snapped = n - (n % REALMRANK_REQUIREMENT_STEP)
-        end
-        AB_util.print("[Warning] " .. label .. " " .. tostring(n) .. " is not a valid RR step; using " .. tostring(snapped) .. ".")
-        n = snapped
-    end
-    return n
+    return rank
 end
 
 function AutoBand.realmrank_init_saved_rank_settings()
@@ -1694,19 +1581,7 @@ function AutoBand.get_realmrank_refresh_interval_seconds()
     return seconds
 end
 
-function AutoBand.should_suspend_realmrank_refresh_for_combat()
-    if GameData and GameData.Player then
-        local in_combat = GameData.Player.inCombat
-        if type(in_combat) == "boolean" then
-            return in_combat
-        end
-        local in_combat_alt = GameData.Player.isInCombat
-        if type(in_combat_alt) == "boolean" then
-            return in_combat_alt
-        end
-    end
-    return false
-end
+AutoBand.should_suspend_realmrank_refresh_for_combat = core.is_player_in_combat
 
 function AutoBand.refresh_realmrank_cache(force)
     force = force == true
@@ -2056,8 +1931,7 @@ function AutoBand.is_realmrank_data_stale()
     return stale
 end
 
--- Same "now" as get_realmrank_cache_now_seconds_with_source, without moving the saved
--- time anchor, so availability checks stay read-only.
+-- Read the snapshot age without changing the saved time anchor.
 local function peek_realmrank_data_age_seconds()
     local generated_seconds = get_realmrank_generated_epoch_seconds_with_source()
     local anchor_epoch_s, anchor_game_s = get_realmrank_time_anchor()
@@ -2083,8 +1957,8 @@ end
 -- activate anything). Purely reads cached state: never calls BuildTableFromCSV or
 -- refresh_realmrank_cache and never writes saved values. Returns ok, status, reason,
 -- age_seconds. status: ok, lookup_disabled, placeholder, missing, empty, stale.
--- Rows without a generated timestamp keep the legacy behaviour (usable, never stale);
--- age_seconds is then nil and the UI shows "age unknown", not "Fresh".
+-- Rows without a timestamp are usable. The UI shows "age unknown"
+-- and leaves age_seconds unset.
 function AutoBand.peek_realmrank_availability()
     local saved = type(AutoBand.saved) == "table" and AutoBand.saved or {}
     if saved.realmrank_lookup_enabled ~= true then
@@ -2175,14 +2049,14 @@ function AutoBand.cleanup_realmrank_fallback_cache(force, now_seconds)
             end
 
             if not should_drop then
-                local normalized_character_id = normalize_realmrank_character_id(entry.char_id)
+                local normalized_character_id = positive_id(entry.char_id)
                 if normalized_character_id ~= nil then
                     entry.char_id = normalized_character_id
                 else
                     entry.char_id = nil
                 end
 
-                local normalized_career_line = normalize_realmrank_career_line(entry.career_line)
+                local normalized_career_line = positive_id(entry.career_line)
                 if normalized_career_line ~= nil then
                     entry.career_line = normalized_career_line
                 else
@@ -2277,16 +2151,7 @@ function AutoBand.cleanup_realmrank_fallback_cache(force, now_seconds)
 end
 
 local function summarize_realmrank_fallback_cache_entry(raw_key, raw_entry, now_seconds)
-    local item = {
-        key = nil,
-        display_name = nil,
-        rr = nil,
-        last_seen_epoch_s = nil,
-        last_seen_utc = nil,
-        age_seconds = nil,
-        status = "invalid",
-        invalid_reason = "invalid_entry"
-    }
+    local item = { status = "invalid" }
 
     if type(raw_key) ~= "string" or raw_key == "" then
         local key_text = tostring(raw_key or "")
@@ -2295,7 +2160,6 @@ local function summarize_realmrank_fallback_cache_entry(raw_key, raw_entry, now_
         end
         item.key = key_text
         item.display_name = key_text
-        item.invalid_reason = "invalid_key"
         return item
     end
 
@@ -2303,7 +2167,6 @@ local function summarize_realmrank_fallback_cache_entry(raw_key, raw_entry, now_
     item.display_name = raw_key
 
     if type(raw_entry) ~= "table" then
-        item.invalid_reason = "invalid_entry"
         return item
     end
 
@@ -2317,19 +2180,16 @@ local function summarize_realmrank_fallback_cache_entry(raw_key, raw_entry, now_
         rr_number = tonumber(raw_entry.realmrank)
     end
     if rr_number == nil then
-        item.invalid_reason = "invalid_rr"
         return item
     end
     rr_number = math.floor(rr_number)
     if rr_number < 0 then
-        item.invalid_reason = "invalid_rr"
         return item
     end
     item.rr = rr_number
 
     local last_seen_epoch_s = parse_first_integer(raw_entry.last_seen_epoch_s)
     if last_seen_epoch_s == nil or last_seen_epoch_s <= 0 then
-        item.invalid_reason = "invalid_last_seen"
         return item
     end
 
@@ -2344,13 +2204,11 @@ local function summarize_realmrank_fallback_cache_entry(raw_key, raw_entry, now_
         item.age_seconds = age_seconds
         if age_seconds > REALMRANK_FALLBACK_MAX_AGE_SECONDS then
             item.status = "expired"
-            item.invalid_reason = nil
             return item
         end
     end
 
     item.status = "valid"
-    item.invalid_reason = nil
     return item
 end
 
@@ -2385,10 +2243,6 @@ function AutoBand.get_realmrank_fallback_cache_summary(limit)
     end
 
     local summary = {
-        limit = safe_limit,
-        now_seconds = now_seconds,
-        now_utc = now_seconds and format_epoch_seconds_utc(now_seconds) or nil,
-        last_cleanup_epoch_s = last_cleanup_epoch_s,
         last_cleanup_utc = last_cleanup_epoch_s and format_epoch_seconds_utc(last_cleanup_epoch_s) or nil,
         last_cleanup_age_seconds = nil,
         raw_count = 0,
@@ -2396,7 +2250,6 @@ function AutoBand.get_realmrank_fallback_cache_summary(limit)
         expired_count = 0,
         invalid_count = 0,
         over_cap_count = 0,
-        effective_count = 0,
         valid_known_age_count = 0,
         newest_valid_age_seconds = nil,
         oldest_valid_age_seconds = nil,
@@ -2472,7 +2325,6 @@ function AutoBand.get_realmrank_fallback_cache_summary(limit)
     if summary.valid_count > REALMRANK_FALLBACK_MAX_ENTRIES then
         summary.over_cap_count = summary.valid_count - REALMRANK_FALLBACK_MAX_ENTRIES
     end
-    summary.effective_count = summary.valid_count - summary.over_cap_count
 
     sort_realmrank_fallback_cache_items_oldest_first(valid_items)
 
@@ -2538,9 +2390,9 @@ local function get_realmrank_fallback_entry(name_key, now_seconds, read_only)
         rr = rr_number,
         display_name = trim_string(entry.name),
         last_seen_epoch_s = last_seen_epoch_s,
-        character_id = normalize_realmrank_character_id(entry.char_id),
+        character_id = positive_id(entry.char_id),
         level = parse_first_integer(entry.level),
-        career_line = normalize_realmrank_career_line(entry.career_line),
+        career_line = positive_id(entry.career_line),
         career_name = trim_string(entry.career_name),
         career_icon = trim_string(entry.career_icon),
         faction = normalize_realmrank_faction(entry.faction),
@@ -2578,7 +2430,7 @@ local function upsert_realmrank_fallback_entry(name_key, display_name, rr, now_s
 
     metadata = type(metadata) == "table" and metadata or {}
 
-    local normalized_character_id = normalize_realmrank_character_id(metadata.character_id)
+    local normalized_character_id = positive_id(metadata.character_id)
     if normalized_character_id ~= nil then
         entry.char_id = normalized_character_id
     end
@@ -2588,7 +2440,7 @@ local function upsert_realmrank_fallback_entry(name_key, display_name, rr, now_s
         entry.level = normalized_level
     end
 
-    local normalized_career_line = normalize_realmrank_career_line(metadata.career_line)
+    local normalized_career_line = positive_id(metadata.career_line)
     if normalized_career_line ~= nil then
         entry.career_line = normalized_career_line
     end
@@ -2660,7 +2512,7 @@ local function get_realmrank_lookup_result(name_raw, opts)
                 end
                 local csv_character_id = nil
                 if type(AutoBand.realmrank_charid_lookup) == "table" then
-                    csv_character_id = normalize_realmrank_character_id(AutoBand.realmrank_charid_lookup[name_key])
+                    csv_character_id = positive_id(AutoBand.realmrank_charid_lookup[name_key])
                 end
                 local csv_level = nil
                 if type(AutoBand.realmrank_level_lookup) == "table" then
@@ -2671,7 +2523,7 @@ local function get_realmrank_lookup_result(name_raw, opts)
                 end
                 local csv_career_line = nil
                 if type(AutoBand.realmrank_careerline_lookup) == "table" then
-                    csv_career_line = normalize_realmrank_career_line(AutoBand.realmrank_careerline_lookup[name_key])
+                    csv_career_line = positive_id(AutoBand.realmrank_careerline_lookup[name_key])
                 end
                 local csv_career_name = nil
                 if type(AutoBand.realmrank_careername_lookup) == "table" then
@@ -2856,7 +2708,7 @@ end
 function AutoBand.get_realmrank_character_id_for_name(name_raw)
     local result = get_realmrank_lookup_result(name_raw, { allow_cache_fallback = true })
     if result and result.character_id ~= nil then
-        return normalize_realmrank_character_id(result.character_id)
+        return positive_id(result.character_id)
     end
     return nil
 end
@@ -2911,26 +2763,7 @@ local function realmrank_name_for_detail(detail)
     return trim_string(detail and detail.career_name)
 end
 
-local function online_color_text(text, rgb, fallback_rgb, link_data)
-    local color = rgb or fallback_rgb or AB_const.COLOR_WHITE
-    local r = tonumber(color[1] or color.r) or 255
-    local g = tonumber(color[2] or color.g) or 255
-    local b = tonumber(color[3] or color.b) or 255
-    if r < 0 then r = 0 elseif r > 255 then r = 255 end
-    if g < 0 then g = 0 elseif g > 255 then g = 255 end
-    if b < 0 then b = 0 elseif b > 255 then b = 255 end
-    text = tostring(text or "")
-    text = string.gsub(text, "\"", "'")
-    local data = "0"
-    if link_data ~= nil then
-        data = tostring(link_data)
-        data = string.gsub(data, "\"", "'")
-        if data == "" then
-            data = "0"
-        end
-    end
-    return string.format("<LINK data=\"%s\" color=\"%d,%d,%d\" text=\"%s\">", data, r, g, b, text)
-end
+local online_color_text = core.color_text
 
 local function online_enemy_to_string(value)
     if value == nil then
@@ -3218,17 +3051,18 @@ function AutoBand.realmrank_init_saved_state()
     end
 end
 
-local function has_online_enemy_templates()
-    if type(Enemy) ~= "table" then
-        return false
-    end
+local function online_enemy_templates()
+    if type(Enemy) ~= "table" then return nil end
     if Enemy.marks and type(Enemy.marks.templates) == "table" then
-        return true
+        return Enemy.marks.templates
     end
     if Enemy.Settings and type(Enemy.Settings.markTemplates) == "table" then
-        return true
+        return Enemy.Settings.markTemplates
     end
-    return false
+end
+
+local function has_online_enemy_templates()
+    return online_enemy_templates() ~= nil
 end
 AutoBand.has_online_enemy_templates = has_online_enemy_templates
 
@@ -3267,19 +3101,8 @@ end
 AutoBand.get_online_monitor_count = get_online_monitor_count
 
 local function get_online_enemy_mark_groups(wanted_groups)
-    if not has_online_enemy_templates() then
-        return nil
-    end
-
-    local templates = nil
-    if Enemy.marks and type(Enemy.marks.templates) == "table" then
-        templates = Enemy.marks.templates
-    elseif Enemy.Settings and type(Enemy.Settings.markTemplates) == "table" then
-        templates = Enemy.Settings.markTemplates
-    end
-    if type(templates) ~= "table" then
-        return nil
-    end
+    local templates = online_enemy_templates()
+    if not templates then return nil end
 
     local groups = {}
     local sort_keys = {}
@@ -3339,7 +3162,7 @@ local function get_online_enemy_mark_groups(wanted_groups)
 end
 
 -- Read-only choices for the Realm page: Enemy Markgroups plus saved monitored and
--- default groups that Enemy no longer lists (available = false). Monitored groups
+-- default groups absent from Enemy (available = false). Monitored groups
 -- come first; each section is sorted by name.
 -- Metadata only: the empty wanted-group table skips every member traversal
 -- (permanentTargets/_activeMarks). Never edits the monitor table or saved settings.
@@ -3392,8 +3215,8 @@ function AutoBand.get_online_markgroup_choices()
     return out, type(groups) == "table"
 end
 
--- Use realm-rank CSV (saved in presets, as before). Turning it on is a recovery
--- action and is never gated; it loads nothing by itself (Refresh now does).
+-- Presets store the CSV switch. Enabling it does not read the file.
+-- Use Refresh now or /ab csvrefresh to request an immediate read.
 function AutoBand.set_realmrank_lookup_enabled(new_state, opts)
     opts = type(opts) == "table" and opts or {}
     if type(new_state) ~= "boolean" then
@@ -3558,14 +3381,21 @@ function AutoBand.peek_online_markgroup_availability()
     return AutoBand.peek_realmrank_availability()
 end
 
--- Group name/key/colour only; the empty wanted-group table skips member traversal.
-local function find_online_markgroup_metadata(key)
-    return find_online_enemy_group_by_key(get_online_enemy_mark_groups({}), key)
+-- Read group metadata without walking members.
+local function available_group(key, normalized, opts, action)
+    local ok, status, reason = AutoBand.peek_online_markgroup_availability()
+    if not ok then
+        if not opts.silent then AB_util.print("[Error] " .. action .. ": " .. tostring(reason)) end
+        return nil, status
+    end
+    local group = find_online_enemy_group_by_key(get_online_enemy_mark_groups({}), normalized)
+    if group then return group end
+    if not opts.silent then AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(key)) end
+    return nil, "not_found"
 end
 
--- Settings UI: add (enabled = true) or remove one monitored markgroup by key.
--- Removing never needs Enemy or the CSV, so saved monitors for groups that no
--- longer exist stay removable. Adding is gated before any lookup or change.
+-- Adding a monitor needs a usable CSV and an available Enemy group.
+-- Removing one needs only its saved key.
 function AutoBand.set_online_monitor_group(key, enabled, opts)
     opts = type(opts) == "table" and opts or {}
     ensure_online_monitor_runtime()
@@ -3592,20 +3422,8 @@ function AutoBand.set_online_monitor_group(key, enabled, opts)
         end
         return true, "removed"
     end
-    local available, status, reason = AutoBand.peek_online_markgroup_availability()
-    if not available then
-        if not opts.silent then
-            AB_util.print("[Error] Online monitor not added: " .. tostring(reason))
-        end
-        return false, status
-    end
-    local group = find_online_markgroup_metadata(normalized)
-    if not group then
-        if not opts.silent then
-            AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(key))
-        end
-        return false, "not_found"
-    end
+    local group, status = available_group(key, normalized, opts, "Online monitor not added")
+    if not group then return false, status end
     local already = AutoBand.online_monitor_groups[group.key] ~= nil
     AutoBand.online_monitor_groups[group.key] = { name_s = group.name_s, color = group.color }
     if not already then
@@ -3634,20 +3452,8 @@ function AutoBand.set_online_default_group(key, opts)
     if not normalized then
         return false, "invalid"
     end
-    local available, status, reason = AutoBand.peek_online_markgroup_availability()
-    if not available then
-        if not opts.silent then
-            AB_util.print("[Error] Online default markgroup not set: " .. tostring(reason))
-        end
-        return false, status
-    end
-    local group = find_online_markgroup_metadata(normalized)
-    if not group then
-        if not opts.silent then
-            AB_util.print("[Error] Enemy Markgroup not found: " .. tostring(key))
-        end
-        return false, "not_found"
-    end
+    local group, status = available_group(key, normalized, opts, "Online default markgroup not set")
+    if not group then return false, status end
     AutoBand.saved = AutoBand.saved or {}
     AutoBand.saved.online_markgroup_default_key = group.key
     AutoBand.saved.online_markgroup_default_name = group.name_s
@@ -3659,19 +3465,8 @@ end
 
 local sort_online_matches = nil
 
-local function collect_online_group_matches(
-    group,
-    online_lookup,
-    display_lookup,
-    level_lookup,
-    careerline_lookup,
-    charid_lookup,
-    careername_lookup,
-    careericon_lookup,
-    faction_lookup,
-    role_lookup,
-    options
-)
+local function collect_online_group_matches(group, state, options)
+    local online_lookup = state.online_lookup
     local matches = {}
     if type(group) ~= "table" or type(group.members) ~= "table" then
         return matches
@@ -3680,14 +3475,14 @@ local function collect_online_group_matches(
         return matches
     end
 
-    display_lookup = type(display_lookup) == "table" and display_lookup or {}
-    level_lookup = type(level_lookup) == "table" and level_lookup or {}
-    careerline_lookup = type(careerline_lookup) == "table" and careerline_lookup or {}
-    charid_lookup = type(charid_lookup) == "table" and charid_lookup or {}
-    careername_lookup = type(careername_lookup) == "table" and careername_lookup or {}
-    careericon_lookup = type(careericon_lookup) == "table" and careericon_lookup or {}
-    faction_lookup = type(faction_lookup) == "table" and faction_lookup or {}
-    role_lookup = type(role_lookup) == "table" and role_lookup or {}
+    local display_lookup = type(state.display_lookup) == "table" and state.display_lookup or {}
+    local level_lookup = type(state.level_lookup) == "table" and state.level_lookup or {}
+    local careerline_lookup = type(state.careerline_lookup) == "table" and state.careerline_lookup or {}
+    local charid_lookup = type(state.charid_lookup) == "table" and state.charid_lookup or {}
+    local careername_lookup = type(state.careername_lookup) == "table" and state.careername_lookup or {}
+    local careericon_lookup = type(state.careericon_lookup) == "table" and state.careericon_lookup or {}
+    local faction_lookup = type(state.faction_lookup) == "table" and state.faction_lookup or {}
+    local role_lookup = type(state.role_lookup) == "table" and state.role_lookup or {}
     options = type(options) == "table" and options or {}
     local enemy_killspam_player_stats = nil
     if options.include_enemy_killspam == true then
@@ -3718,7 +3513,7 @@ local function collect_online_group_matches(
                     career_line = nil
                 end
             end
-            local character_id = normalize_realmrank_character_id(charid_lookup[member_key])
+            local character_id = positive_id(charid_lookup[member_key])
             local career_name = trim_string(careername_lookup[member_key])
             local career_icon = trim_string(careericon_lookup[member_key])
             local faction = normalize_realmrank_faction(faction_lookup[member_key])
@@ -3923,21 +3718,8 @@ local function get_friend_list_entries()
     return entries, nil
 end
 
-local function build_online_monitor_snapshot(
-    group_key,
-    monitor_entry,
-    group,
-    online_lookup,
-    csv_status,
-    display_lookup,
-    level_lookup,
-    careerline_lookup,
-    charid_lookup,
-    careername_lookup,
-    careericon_lookup,
-    faction_lookup,
-    role_lookup
-)
+local function build_online_monitor_snapshot(group_key, monitor_entry, group, state)
+    local online_lookup = state.online_lookup
     local snapshot = {
         key = group_key,
         display_name = (monitor_entry and monitor_entry.name_s) or group_key,
@@ -3963,30 +3745,13 @@ local function build_online_monitor_snapshot(
     end
     snapshot.total_members = tonumber(group.member_count) or AB_util.size_table(group.members)
 
-    if csv_status and csv_status ~= "ok" then
-        snapshot.status = csv_status
-        snapshot.signature = snapshot.status .. "|" .. tostring(snapshot.total_members)
-        return snapshot
-    end
-
     if type(online_lookup) ~= "table" or next(online_lookup) == nil then
         snapshot.status = "csv_empty"
         snapshot.signature = snapshot.status .. "|" .. tostring(snapshot.total_members)
         return snapshot
     end
 
-    local matches = collect_online_group_matches(
-        group,
-        online_lookup,
-        display_lookup,
-        level_lookup,
-        careerline_lookup,
-        charid_lookup,
-        careername_lookup,
-        careericon_lookup,
-        faction_lookup,
-        role_lookup
-    )
+    local matches = collect_online_group_matches(group, state)
     snapshot.status = "ok"
     snapshot.match_count = #matches
     local parts = { "ok", tostring(snapshot.total_members), tostring(snapshot.match_count) }
@@ -4279,6 +4044,41 @@ local function print_online_monitor_startup_state(snapshot, options)
     return true
 end
 
+-- Startup records the first snapshot. Later ticks print changes only.
+local function update_monitors(groups, state, startup)
+    local by_key = {}
+    for _, group in ipairs(groups or {}) do
+        if group.key then by_key[group.key] = group end
+    end
+    local previous = AutoBand.online_monitor_state
+    local monitors = AutoBand.online_monitor_groups
+    for key in pairs(previous) do
+        if monitors[key] == nil then previous[key] = nil end
+    end
+    local initial = startup and {} or nil
+    for _, key in ipairs(sorted_online_monitor_keys()) do
+        local entry, group = monitors[key], by_key[key]
+        local snapshot = build_online_monitor_snapshot(key, entry, group, state)
+        if group and type(entry) == "table" then
+            entry.name_s, entry.color = snapshot.display_name, snapshot.color
+        end
+        local old = previous[key]
+        if initial then
+            initial[#initial + 1] = snapshot
+        elseif type(old) == "table" and old.signature ~= snapshot.signature then
+            print_online_monitor_change(old, snapshot)
+        end
+        previous[key] = snapshot
+    end
+    return initial
+end
+
+local function finish_monitor_startup()
+    AutoBand.online_monitor_startup_pending = false
+    AutoBand.online_monitor_startup_announced = true
+    AutoBand.online_monitor_startup_delay_elapsed = 0
+    return true
+end
 local function try_emit_online_monitor_startup_state(snapshot_options)
     ensure_online_monitor_runtime()
 
@@ -4290,92 +4090,19 @@ local function try_emit_online_monitor_startup_state(snapshot_options)
         return true
     end
 
-    local monitor_count = get_online_monitor_count()
-    if monitor_count <= 0 then
-        AutoBand.online_monitor_startup_pending = false
-        AutoBand.online_monitor_startup_announced = true
-        AutoBand.online_monitor_startup_delay_elapsed = 0
-        return true
-    end
-
-    if not has_online_enemy_templates() then
-        AutoBand.online_monitor_startup_pending = false
-        AutoBand.online_monitor_startup_announced = true
-        AutoBand.online_monitor_startup_delay_elapsed = 0
-        return true
-    end
-
+    if get_online_monitor_count() <= 0 then return finish_monitor_startup() end
     local groups = get_online_enemy_mark_groups(AutoBand.online_monitor_groups)
-    if groups == nil then
-        return false
-    end
-
-    local group_lookup = {}
-    if type(groups) == "table" then
-        for _, group in ipairs(groups) do
-            if group and group.key then
-                group_lookup[group.key] = group
-            end
-        end
-    end
+    if not groups then return finish_monitor_startup() end
 
     local snapshot_state = nil
     if type(AutoBand.get_realmrank_snapshot_state) == "function" then
         snapshot_state = AutoBand.get_realmrank_snapshot_state(true, snapshot_options)
     end
     if type(snapshot_state) ~= "table" or snapshot_state.status ~= "ok" then
-        AutoBand.online_monitor_startup_pending = false
-        AutoBand.online_monitor_startup_announced = true
-        AutoBand.online_monitor_startup_delay_elapsed = 0
-        return true
+        return finish_monitor_startup()
     end
 
-    local online_lookup = snapshot_state.online_lookup
-    local display_lookup = snapshot_state.display_lookup
-    local charid_lookup = snapshot_state.charid_lookup
-    local level_lookup = snapshot_state.level_lookup
-    local careerline_lookup = snapshot_state.careerline_lookup
-    local careername_lookup = snapshot_state.careername_lookup
-    local careericon_lookup = snapshot_state.careericon_lookup
-    local faction_lookup = snapshot_state.faction_lookup
-    local role_lookup = snapshot_state.role_lookup
-
-    for key, _ in pairs(AutoBand.online_monitor_state) do
-        if AutoBand.online_monitor_groups[key] == nil then
-            AutoBand.online_monitor_state[key] = nil
-        end
-    end
-
-    local startup_snapshots = {}
-    local keys = sorted_online_monitor_keys()
-    for i = 1, #keys do
-        local key = keys[i]
-        local monitor_entry = AutoBand.online_monitor_groups[key]
-        local group = group_lookup[key]
-        local snapshot = build_online_monitor_snapshot(
-            key,
-            monitor_entry,
-            group,
-            online_lookup,
-            snapshot_state.status,
-            display_lookup,
-            level_lookup,
-            careerline_lookup,
-            charid_lookup,
-            careername_lookup,
-            careericon_lookup,
-            faction_lookup,
-            role_lookup
-        )
-
-        if type(group) == "table" and type(monitor_entry) == "table" then
-            monitor_entry.name_s = snapshot.display_name
-            monitor_entry.color = snapshot.color
-        end
-
-        AutoBand.online_monitor_state[key] = snapshot
-        startup_snapshots[#startup_snapshots + 1] = snapshot
-    end
+    local startup_snapshots = update_monitors(groups, snapshot_state, true)
 
     local startup_has_printable = false
     for i = 1, #startup_snapshots do
@@ -4392,10 +4119,7 @@ local function try_emit_online_monitor_startup_state(snapshot_options)
         print_online_monitor_startup_state(startup_snapshots[i], { suppress_snapshot = true })
     end
 
-    AutoBand.online_monitor_startup_pending = false
-    AutoBand.online_monitor_startup_announced = true
-    AutoBand.online_monitor_startup_delay_elapsed = 0
-    return true
+    return finish_monitor_startup()
 end
 AutoBand.try_emit_online_monitor_startup_state = try_emit_online_monitor_startup_state
 
@@ -4419,64 +4143,7 @@ local function run_online_monitor_tick(snapshot_options)
     end
 
     local groups = get_online_enemy_mark_groups(AutoBand.online_monitor_groups)
-    local group_lookup = {}
-    if type(groups) == "table" then
-        for _, group in ipairs(groups) do
-            if group and group.key then
-                group_lookup[group.key] = group
-            end
-        end
-    end
-    local online_lookup = snapshot_state.online_lookup
-    local display_lookup = snapshot_state.display_lookup
-    local charid_lookup = snapshot_state.charid_lookup
-    local level_lookup = snapshot_state.level_lookup
-    local careerline_lookup = snapshot_state.careerline_lookup
-    local careername_lookup = snapshot_state.careername_lookup
-    local careericon_lookup = snapshot_state.careericon_lookup
-    local faction_lookup = snapshot_state.faction_lookup
-    local role_lookup = snapshot_state.role_lookup
-
-    for key, _ in pairs(AutoBand.online_monitor_state) do
-        if AutoBand.online_monitor_groups[key] == nil then
-            AutoBand.online_monitor_state[key] = nil
-        end
-    end
-
-    local keys = sorted_online_monitor_keys()
-    for i = 1, #keys do
-        local key = keys[i]
-        local monitor_entry = AutoBand.online_monitor_groups[key]
-        local group = group_lookup[key]
-        local snapshot = build_online_monitor_snapshot(
-            key,
-            monitor_entry,
-            group,
-            online_lookup,
-            snapshot_state.status,
-            display_lookup,
-            level_lookup,
-            careerline_lookup,
-            charid_lookup,
-            careername_lookup,
-            careericon_lookup,
-            faction_lookup,
-            role_lookup
-        )
-
-        if type(group) == "table" and type(monitor_entry) == "table" then
-            monitor_entry.name_s = snapshot.display_name
-            monitor_entry.color = snapshot.color
-        end
-
-        local prev = AutoBand.online_monitor_state[key]
-        if type(prev) == "table" then
-            if prev.signature ~= snapshot.signature then
-                print_online_monitor_change(prev, snapshot)
-            end
-        end
-        AutoBand.online_monitor_state[key] = snapshot
-    end
+    update_monitors(groups, snapshot_state, false)
 end
 AutoBand.run_online_monitor_tick = run_online_monitor_tick
 
@@ -4492,6 +4159,8 @@ rr_module.const = {
 }
 
 rr_module.fn = {
+    normalize_faction = normalize_realmrank_faction,
+    normalize_role = normalize_realmrank_role,
     ensure_online_monitor_runtime = ensure_online_monitor_runtime,
     get_online_monitor_count = get_online_monitor_count,
     has_online_enemy_templates = has_online_enemy_templates,
@@ -4515,37 +4184,5 @@ rr_module.fn = {
     run_online_monitor_tick = run_online_monitor_tick,
 }
 
-local function realmrank_loader_print(message)
-    if type(AB_util) == "table" and type(AB_util.print) == "function" then
-        AB_util.print(message)
-        return
-    end
-    if type(EA_ChatWindow) == "table" and type(EA_ChatWindow.Print) == "function" then
-        local text = "[AutoBand] " .. tostring(message or "")
-        if type(towstring) == "function" then
-            EA_ChatWindow.Print(towstring(text))
-        else
-            EA_ChatWindow.Print(text)
-        end
-    end
-end
-
-local function load_realmrank_submodule(file_name)
-    if type(dofile) ~= "function" then
-        return false
-    end
-    local ok, err = pcall(dofile, file_name)
-    if not ok then
-        realmrank_loader_print("[Error] Failed to load " .. tostring(file_name) .. ": " .. tostring(err))
-        return false
-    end
-    return true
-end
-
-load_realmrank_submodule("AB_realmrank_runtime.lua")
-load_realmrank_submodule("AB_realmrank_commands.lua")
-
-core.normalize_generated_utc_text = normalize_generated_utc_text
-core.format_epoch_seconds_utc = format_epoch_seconds_utc
-core.normalize_realmrank_character_id = normalize_realmrank_character_id
-AutoBand._core_api = core
+core.load_submodule("AB_realmrank_runtime.lua")
+core.load_submodule("AB_realmrank_commands.lua")

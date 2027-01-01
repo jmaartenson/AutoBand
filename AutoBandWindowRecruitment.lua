@@ -59,6 +59,35 @@ local function problem(text)
     end
 end
 
+local function show_preview(text)
+    local title = solo and "Solo example" or "Your current warband"
+    local ad = current
+    if preview_index > 0 then
+        title = "Example - " .. sample_title
+        ad = sample
+    end
+    C.label(P .. "RegionLabel", "Region", zoned and C.LINK or C.HEADER)
+    C.label(P .. "LfgLabel", "LFG /t4", zoned and C.HEADER or C.LINK)
+    WindowSetShowing(P .. "RegionRule", not zoned)
+    WindowSetShowing(P .. "LfgRule", zoned)
+    C.label(P .. "PreviewHeader", title, C.HEADER)
+    C.label(P .. "PreviewLabel", render(ad, text), C.TEXT)
+end
+
+local function show_status(custom, changed, parked, issue)
+    if pending then
+        C.label(P .. "StatusLabel", "Click again to discard the draft.", C.WARN)
+    elseif issue then
+        C.label(P .. "StatusLabel", issue, C.ALERT)
+    elseif parked then
+        C.label(P .. "StatusLabel", "Custom draft kept", C.DIM)
+    elseif changed then
+        C.label(P .. "StatusLabel", "Unsaved changes", C.DIM)
+    else
+        C.label(P .. "StatusLabel", custom and "Saved" or "Read-only preset", C.DIM)
+    end
+end
+
 local function update_draft()
     local saved = AutoBand.saved
     local custom = selected == "custom"
@@ -66,27 +95,12 @@ local function update_draft()
     local changed = selected ~= saved.recruitment_style or (custom and draft ~= saved.recruitment_format)
     local parked = not custom and draft ~= saved.recruitment_format
     local issue = problem(text)
-    local status = changed and "Unsaved changes" or (custom and "Saved" or "Read-only preset")
-    if parked then status = "Custom draft kept" end
-    if pending then status = "Click again to discard the draft." end
-
-    local title = solo and "Solo example" or "Your current warband"
-    local ad = current
-    if preview_index > 0 then
-        title = "Example - " .. sample_title
-        ad = sample
-    end
+    show_preview(text)
+    show_status(custom, changed, parked, issue)
     C.label(P .. "CurrentLabel", "In use: " .. titles[saved_style], C.TEXT)
     C.label(P .. "CountLabel", tostring(#text) .. "/" .. R.max_format, C.DIM)
     C.label(P .. "FormatLabel", custom and "Click to insert" or "Available tags", C.TEXT)
     C.label(P .. "PipeLabel", custom and "Insert |" or "Pipe |", custom and C.LINK or C.DIM)
-    C.label(P .. "RegionLabel", "Region", zoned and C.LINK or C.HEADER)
-    C.label(P .. "LfgLabel", "LFG /t4", zoned and C.HEADER or C.LINK)
-    WindowSetShowing(P .. "RegionRule", not zoned)
-    WindowSetShowing(P .. "LfgRule", zoned)
-    C.label(P .. "PreviewHeader", title, C.HEADER)
-    C.label(P .. "PreviewLabel", render(ad, text), C.TEXT)
-    C.label(P .. "StatusLabel", pending and status or issue or status, pending and C.WARN or (issue and C.ALERT or C.DIM))
     local action = custom and "Clear text" or "Edit a copy"
     if pending then action = custom and "Clear draft?" or "Replace draft?" end
     ButtonSetText(P .. "UseExampleButton", towstring(action))

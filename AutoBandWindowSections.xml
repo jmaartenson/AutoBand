@@ -1,6 +1,6 @@
 <Interface xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <Windows>
-    <!-- Controls retain their original names for handlers and integrations. -->
+    <!-- Handlers and integrations use the control names. -->
     <Window name="AutoBandWindowMembers" layer="secondary" movable="false">
         <Anchors>
             <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow" />

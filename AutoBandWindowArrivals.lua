@@ -3,8 +3,10 @@ AutoBandWindowArrivals = {}
 local D, C = AutoBandWindowArrivals, AutoBandWindowCommon
 local panel, shell = "AutoBandArrivals", "AutoBandWindow"
 local width, top, row_height, capacity = 304, 76, 24, 23
-local original, draft, members, editable, dragging
+local original, draft, members, editable, dragging, suspended
 local rows = {}
+-- Only the panel writes these fields. Drop its rendered state on close.
+local rendered = {}
 local fit = { max_w = 134, fallback_chars = 14, cache = {} }
 local roles = { tank = "Tank", healer = "Healer", mdps = "mDPS", rdps = "rDPS" }
 
@@ -45,6 +47,9 @@ function D.Reposition()
 end
 
 local function paint(i, selected)
+    local state = rendered[i]
+    if state and state.selected == selected then return end
+    if state then state.selected = selected end
     local name = rows[i]
     WindowSetAlpha(name .. "Fill", selected and 0.96 or (i % 2 == 0 and 0.42 or 0.18))
     WindowSetShowing(name .. "Edge", selected)
@@ -53,11 +58,22 @@ end
 local function draw(list, selected)
     for i, key in ipairs(list) do
         local name, p = rows[i], members[key]
-        local text = C.fit_text(name .. "Name", "", p.name, "", fit)
-        C.label(name .. "Number", tostring(i), selected == i and C.HEADER or C.DIM)
-        C.label(name .. "Name", text, selected == i and C.HEADER or C.TEXT)
-        C.label(name .. "Group", p.group and ("G" .. p.group) or "", C.DIM)
-        C.label(name .. "Role", roles[p.role] or "", AB_const.LABEL_ROLE_COLORS[p.role] or C.DIM)
+        local state = rendered[i]
+        if not state then state = {}; rendered[i] = state end
+        local color = selected == i and C.HEADER or C.DIM
+        if state.color ~= color then C.label(name .. "Number", tostring(i), color) end
+        if state.name ~= p.name or state.color ~= color then
+            local text = C.fit_text(name .. "Name", "", p.name, "", fit)
+            C.label(name .. "Name", text, selected == i and C.HEADER or C.TEXT)
+        end
+        if state.group ~= p.group or not state.color then
+            LabelSetText(name .. "Group", towstring(p.group and ("G" .. p.group) or ""))
+            if not state.color then C.color(name .. "Group", C.DIM) end
+        end
+        if state.role ~= p.role or not state.color then
+            C.label(name .. "Role", roles[p.role] or "", AB_const.LABEL_ROLE_COLORS[p.role] or C.DIM)
+        end
+        state.name, state.color, state.group, state.role = p.name, color, p.group, p.role
         paint(i, selected == i)
     end
 end
@@ -72,8 +88,20 @@ function D.Close()
     if not original then return end
     stop_drag()
     original, draft, members, editable = nil, nil, nil, nil
-    fit.cache = {}
+    fit.cache, rendered = {}, {}
     WindowSetShowing(panel, false)
+end
+
+-- Zoning can temporarily clear membership. Recheck the roster and leadership
+-- before showing a parked draft. Never carry it across a confirmed leave.
+function D.SuspendForSolo()
+    if not original then return end
+    suspended = {original, draft, editable}
+    D.Close()
+end
+
+function D.DiscardSuspended()
+    suspended = nil
 end
 
 function D.SetCovered(covered)
@@ -90,8 +118,10 @@ end
 
 local function status(message)
     local changed = not same(original, draft)
-    ButtonSetDisabledFlag(panel .. "Save", not editable or not changed)
-    ButtonSetText(panel .. "Cancel", changed and L"Cancel" or L"Close")
+    local disabled = not editable or not changed
+    if rendered.disabled ~= disabled then ButtonSetDisabledFlag(panel .. "Save", disabled) end
+    if rendered.changed ~= changed then ButtonSetText(panel .. "Cancel", changed and L"Cancel" or L"Close") end
+    rendered.disabled, rendered.changed = disabled, changed
     local hint = message
     if not AutoBand.is_warband_enabled() then hint = "Warband features are off."
     elseif not AutoBand.inWarband then hint = "No active warband."
@@ -99,7 +129,11 @@ local function status(message)
     elseif not editable then hint = "Only the leader can edit."
     elseif #draft == 1 then hint = "Only one other member."
     elseif not hint then hint = changed and "Save to use this order." or "Oldest first. Drag a row to move it." end
-    C.label(panel .. "Hint", hint, message and C.WARN or C.DIM)
+    local color = message and C.WARN or C.DIM
+    if rendered.hint ~= hint or rendered.hintColor ~= color then
+        C.label(panel .. "Hint", hint, color)
+        rendered.hint, rendered.hintColor = hint, color
+    end
 end
 
 function D.Refresh(message)
@@ -126,13 +160,21 @@ function D.Refresh(message)
             if p then p.role, p.group = player.role, gid end
         end)
     end
-    C.label(panel .. "Count", tostring(#draft), C.HEADER)
-    for i = 1, capacity do WindowSetShowing(rows[i], i <= #draft) end
+    if rendered.count ~= #draft then
+        C.label(panel .. "Count", tostring(#draft), C.HEADER)
+        for i = 1, capacity do
+            if not rendered.count or (i <= rendered.count) ~= (i <= #draft) then
+                WindowSetShowing(rows[i], i <= #draft)
+            end
+        end
+        rendered.count = #draft
+    end
     if not dragging then draw(draft) end
     status(message)
 end
 
 function D.Toggle()
+    if AutoBand.solo_paused then return end
     if original then D.Close() return end
     if not DoesWindowExist(panel) then
         -- Outside the shell, WAR-64 draws its children but sends clicks
@@ -150,7 +192,12 @@ function D.Toggle()
         if AutoBandWindowTheme then AutoBandWindowTheme.StyleArrivals() end
     end
     place()
-    original, draft = {}, {}
+    if suspended then
+        original, draft, editable = unpack(suspended)
+        suspended = nil
+    else
+        original, draft = {}, {}
+    end
     WindowSetShowing(panel, true)
     D.Refresh()
 end
@@ -203,7 +250,7 @@ function D.Drop()
 end
 
 function D.Save()
-    if not draft or dragging or same(original, draft) then return end
+    if AutoBand.solo_paused or not draft or dragging or same(original, draft) then return end
     local ok, reason = AutoBand.save_arrival_order(original, draft)
     if ok then D.Close() else D.Refresh(reason) end
 end

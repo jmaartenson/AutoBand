@@ -1,11 +1,6 @@
--- AB_stats.lua
--- /ab stats internals and command handler.
-
-if type(AutoBand) ~= "table" then
-    AutoBand = {}
-end
-
-local core = AutoBand._core_api or {}
+-- Population snapshots, reporting and thresholds. The runtime and command
+-- modules consume the same functions through stats_module.fn below.
+local core = AutoBand._core_api
 local stats_module = AutoBand._realmstats_module or {}
 AutoBand._realmstats_module = stats_module
 
@@ -18,81 +13,8 @@ local ONLINE_MONITOR_STARTUP_DELAY_SECONDS = 10
 local DEFAULT_REALMSTATS_GRAPH_LINK_DATA_TAG = "AUTOBAND_STATS_GRAPH"
 
 local parse_first_integer = core.parse_first_integer
-if type(parse_first_integer) ~= "function" then
-    parse_first_integer = function(raw)
-        if raw == nil then
-            return nil
-        end
-        local t = type(raw)
-        if t == "number" then
-            if raw == raw then
-                return math.floor(raw)
-            end
-            return nil
-        end
-        if t ~= "string" then
-            local ok_str, raw_str = pcall(tostring, raw)
-            if not ok_str or raw_str == nil then
-                return nil
-            end
-            raw = raw_str
-        end
-        local matched = string.match(raw, "%-?%d+")
-        if not matched then
-            return nil
-        end
-        local as_number = tonumber(matched)
-        if as_number == nil then
-            return nil
-        end
-        return math.floor(as_number)
-    end
-end
-
 local parse_first_number = core.parse_first_number
-if type(parse_first_number) ~= "function" then
-    parse_first_number = function(raw)
-        if raw == nil then
-            return nil
-        end
-        local t = type(raw)
-        if t == "number" then
-            if raw == raw then
-                return raw
-            end
-            return nil
-        end
-        if t ~= "string" then
-            local ok_str, raw_str = pcall(tostring, raw)
-            if not ok_str or raw_str == nil then
-                return nil
-            end
-            raw = raw_str
-        end
-        local matched = string.match(raw, "%-?%d+%.?%d*")
-        if not matched then
-            return nil
-        end
-        return tonumber(matched)
-    end
-end
-
 local trim_string = core.trim_string
-if type(trim_string) ~= "function" then
-    trim_string = function(raw)
-        if raw == nil then
-            return nil
-        end
-        local text = tostring(raw)
-        text = string.gsub(text, "^%s+", "")
-        text = string.gsub(text, "%s+$", "")
-        if text == "" then
-            return nil
-        end
-        return text
-    end
-end
-
 local function clamp_realmstats_shift_threshold_percent(value)
     local number = tonumber(value)
     if not number then
@@ -106,26 +28,7 @@ local function clamp_realmstats_shift_threshold_percent(value)
     return number
 end
 
-local function color_text(value, color, fallback_color, link_data)
-    local rgb = color or fallback_color or AB_const.COLOR_WHITE
-    local r = tonumber(rgb[1] or rgb.r) or 255
-    local g = tonumber(rgb[2] or rgb.g) or 255
-    local b = tonumber(rgb[3] or rgb.b) or 255
-    if r < 0 then r = 0 elseif r > 255 then r = 255 end
-    if g < 0 then g = 0 elseif g > 255 then g = 255 end
-    if b < 0 then b = 0 elseif b > 255 then b = 255 end
-    local data = "0"
-    if link_data ~= nil then
-        data = tostring(link_data)
-        data = string.gsub(data, "\"", "'")
-        if data == "" then
-            data = "0"
-        end
-    end
-    local text = tostring(value or "")
-    text = string.gsub(text, "\"", "'")
-    return string.format("<LINK data=\"%s\" color=\"%d,%d,%d\" text=\"%s\">", data, r, g, b, text)
-end
+local color_text = core.color_text
 
 local function realmstats_graph_link_data()
     if type(AutoBand.build_stats_graph_link_data) == "function" then
@@ -333,22 +236,6 @@ local function realmstats_format_signed_shift_percent(value)
     return prefix .. text .. "%"
 end
 
-local function realmstats_get_report_uptime_seconds()
-    local now_s = nil
-    if type(AutoBand.get_uptime_seconds) == "function" then
-        now_s = tonumber(AutoBand.get_uptime_seconds())
-    elseif type(GetGameTime) == "function" then
-        local ok_time, raw_value = pcall(GetGameTime)
-        if ok_time then
-            now_s = tonumber(raw_value)
-        end
-    end
-    if now_s == nil or now_s < 0 then
-        return nil
-    end
-    return math.floor(now_s)
-end
-
 local function realmstats_format_elapsed_since_uptime(previous_uptime_s, current_uptime_s)
     local previous_s = parse_first_integer(previous_uptime_s)
     if previous_s == nil or previous_s < 0 then
@@ -357,7 +244,7 @@ local function realmstats_format_elapsed_since_uptime(previous_uptime_s, current
 
     local current_s = parse_first_integer(current_uptime_s)
     if current_s == nil then
-        current_s = realmstats_get_report_uptime_seconds()
+        current_s = AutoBand.get_uptime_seconds()
     end
     if current_s == nil or current_s < previous_s then
         return nil
@@ -602,39 +489,6 @@ local function realmstats_get_career_icon(career_line, icon_by_line)
     return nil
 end
 
-local function realmstats_normalize_faction(raw)
-    local text = trim_string(raw)
-    if not text then
-        return nil
-    end
-    local ok_lower, lowered = pcall(string.lower, text)
-    if not ok_lower or lowered == nil then
-        return nil
-    end
-    if lowered == "order" then
-        return AB_const.ORDER
-    end
-    if lowered == "destruction" or lowered == "destro" then
-        return AB_const.DESTRUCTION
-    end
-    return nil
-end
-
-local function realmstats_normalize_role(raw)
-    local text = trim_string(raw)
-    if not text then
-        return nil
-    end
-    local ok_lower, lowered = pcall(string.lower, text)
-    if not ok_lower or lowered == nil then
-        return nil
-    end
-    if lowered == AB_const.TANK or lowered == AB_const.HEALER or lowered == AB_const.MDPS or lowered == AB_const.RDPS then
-        return lowered
-    end
-    return nil
-end
-
 local function realmstats_format_career_count_entry(career_line, count, role_total, name_by_line, icon_by_line)
     local count_number = parse_first_integer(count) or 0
     local label = realmstats_get_career_display_name(career_line, name_by_line) .. " " ..
@@ -707,11 +561,12 @@ local function realmstats_build_career_breakdown(tier_key)
         career_icon_by_line = {},
     }
 
+    local rank = AutoBand._realmrank_module.fn
     for key, rr in pairs(online_lookup) do
         local level = level_lookup[key]
         local career_line = parse_first_integer(careerline_lookup[key])
-        local faction = realmstats_normalize_faction(faction_lookup[key])
-        local role = realmstats_normalize_role(role_lookup[key])
+        local faction = rank.normalize_faction(faction_lookup[key])
+        local role = rank.normalize_role(role_lookup[key])
         if career_line ~= nil and career_line > 0 then
             if breakdown.career_name_by_line[career_line] == nil then
                 local name = trim_string(careername_lookup[key])
@@ -1098,7 +953,6 @@ stats_module.const = {
     REALMSTATS_SHIFT_THRESHOLD_DEFAULT_PERCENT = REALMSTATS_SHIFT_THRESHOLD_DEFAULT_PERCENT,
     REALMSTATS_SHIFT_THRESHOLD_MIN_PERCENT = REALMSTATS_SHIFT_THRESHOLD_MIN_PERCENT,
     REALMSTATS_SHIFT_THRESHOLD_MAX_PERCENT = REALMSTATS_SHIFT_THRESHOLD_MAX_PERCENT,
-    REALMSTATS_BREAKDOWN_DEFAULT_TIER = REALMSTATS_BREAKDOWN_DEFAULT_TIER,
     REALMRANK_CSV_FILE_NAME = REALMRANK_CSV_FILE_NAME,
     ONLINE_MONITOR_STARTUP_DELAY_SECONDS = ONLINE_MONITOR_STARTUP_DELAY_SECONDS,
 }
@@ -1116,7 +970,6 @@ stats_module.fn = {
     realmstats_breakdown_usage = realmstats_breakdown_usage,
     realmstats_show_career_breakdown = realmstats_show_career_breakdown,
     realmstats_collect_shift_report = realmstats_collect_shift_report,
-    realmstats_get_report_uptime_seconds = realmstats_get_report_uptime_seconds,
     realmstats_format_elapsed_since_uptime = realmstats_format_elapsed_since_uptime,
     realmstats_print_snapshot = realmstats_print_snapshot,
     realmstats_print_delta_report = realmstats_print_delta_report,
@@ -1124,32 +977,5 @@ stats_module.fn = {
 
 AutoBand.ensure_realmstats_startup_runtime = ensure_realmstats_startup_runtime
 
-local function stats_loader_print(message)
-    if type(AB_util) == "table" and type(AB_util.print) == "function" then
-        AB_util.print(message)
-        return
-    end
-    if type(EA_ChatWindow) == "table" and type(EA_ChatWindow.Print) == "function" then
-        local text = "[AutoBand] " .. tostring(message or "")
-        if type(towstring) == "function" then
-            EA_ChatWindow.Print(towstring(text))
-        else
-            EA_ChatWindow.Print(text)
-        end
-    end
-end
-
-local function load_stats_submodule(file_name)
-    if type(dofile) ~= "function" then
-        return false
-    end
-    local ok, err = pcall(dofile, file_name)
-    if not ok then
-        stats_loader_print("[Error] Failed to load " .. tostring(file_name) .. ": " .. tostring(err))
-        return false
-    end
-    return true
-end
-
-load_stats_submodule("AB_stats_runtime.lua")
-load_stats_submodule("AB_stats_commands.lua")
+core.load_submodule("AB_stats_runtime.lua")
+core.load_submodule("AB_stats_commands.lua")

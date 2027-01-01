@@ -6,7 +6,7 @@ AutoBandWindow.warband_disabled_label_name = AutoBandWindow.name .. "WarbandDisa
 
 AutoBandWindow.SelectedTab = AB_const.TABS_TOOLS
 
--- The draw order follows the sidebar. Preserve the original four IDs for callers.
+-- The sidebar sets the display order. Callers select pages by stable tab ID.
 AutoBandWindow.Tabs = {}
 local function page(id, name, label, key, module, first_edit)
     AutoBandWindow.Tabs[id] = {
@@ -26,7 +26,7 @@ page(AB_const.TABS_REALM, "Realm", "Realm", "realm", AutoBandWindowRealm, "AutoB
 AutoBandWindow.WIDTH = 780
 AutoBandWindow.HEIGHT = 698
 
--- Shell footer controls (hidden on Templates, which has its original footer).
+-- Templates supplies its own footer.
 local FOOTER = { "PageDefaultsButton", "PresetLabel", "VersionLabel" }
 
 local C = AutoBandWindowCommon
@@ -35,6 +35,8 @@ local PM_CHECK = AutoBandWindow.name .. "PmBlockCheckBox"
 local PM_LABEL = AutoBandWindow.name .. "PmBlockLabel"
 local WB_CHECK = AutoBandWindow.name .. "WarbandCheckBox"
 local WB_LABEL = AutoBandWindow.name .. "WarbandLabel"
+local SOLO_CHECK = AutoBandWindow.name .. "PauseSoloCheckBox"
+local SOLO_LABEL = AutoBandWindow.name .. "PauseSoloLabel"
 local PRESET_LABEL = AutoBandWindow.name .. "PresetLabel"
 
 local function is_warband_disabled()
@@ -70,7 +72,7 @@ function AutoBandWindow.RefreshWarbandEnabledState()
     return true
 end
 
--- Global strip: Block AutoBand PMs and Warband features, on every page.
+-- Old Legacy places the global switches in More. The other layouts keep them on the main window.
 function AutoBandWindow.RefreshGlobalStrip()
     AutoBandWindowTools.RefreshRecruitAction()
     if not window_exists(PM_CHECK) or not AutoBandWindow.showing() then
@@ -84,6 +86,8 @@ function AutoBandWindow.RefreshGlobalStrip()
         C.label(AutoBandWindowTools.name .. "PmLimitHeader",
             blocking and "Outgoing PMs (blocked)" or "Outgoing PMs", blocking and C.WARN or C.HEADER)
     end
+    C.check(SOLO_CHECK, AutoBand.saved.allow_solo == false)
+    C.label(SOLO_LABEL, native and "Pause while solo" or "Pause solo", C.TEXT)
     C.check(WB_CHECK, not is_warband_disabled())
     C.label(WB_LABEL, native and "Warband features" or "Warband", C.TEXT)
     AutoBandWindow.RefreshWarbandEnabledState()
@@ -132,12 +136,14 @@ function AutoBandWindow.RefreshPresetLabel()
 end
 
 function AutoBandWindow.Initialize()
+    if legacy then legacy.RegisterWindowEvents() end
     AutoBandWindow.RefreshWarbandEnabledState()
     for _, tab in ipairs(AutoBandWindow.Tabs) do
         ButtonSetText(tab.button, towstring(tab.label))
     end
     ButtonSetCheckButtonFlag(PM_CHECK, true)
     ButtonSetCheckButtonFlag(WB_CHECK, true)
+    ButtonSetCheckButtonFlag(SOLO_CHECK, true)
     ButtonSetText(AutoBandWindow.name .. "PageDefaultsButton", L"Restore Defaults")
     C.label(AutoBandWindow.name .. "VersionLabel", "v" .. AB_const.VERSION, C.DIM)
     C.match_text_height(AutoBandWindow.name .. "VersionLabel", VERSION_W)
@@ -145,7 +151,14 @@ function AutoBandWindow.Initialize()
     AutoBandWindow.show_selected_tab()
 end
 
+local function close_template_dialogs()
+    if AutoBandWindowTemplate and AutoBandWindowTemplate.CloseDialogs then
+        AutoBandWindowTemplate.CloseDialogs()
+    end
+end
+
 function AutoBandWindow.OnHidden()
+    close_template_dialogs()
     if AutoBandWindowArrivals then AutoBandWindowArrivals.Close() end
     if legacy then
         legacy.SavePosition()
@@ -158,13 +171,21 @@ function AutoBandWindow.Hide()
     WindowSetShowing(AutoBandWindow.name, false)
 end
 
+function AutoBandWindow.SuspendForSolo()
+    if AutoBandWindowArrivals then AutoBandWindowArrivals.SuspendForSolo() end
+    if AutoBandWindow.showing() then AutoBandWindow.Hide() end
+    if AutoBandWindowScoreboardPreview then AutoBandWindowScoreboardPreview.Hide() end
+    if AutoBandWindowLeaderPromotionPopup then AutoBandWindowLeaderPromotionPopup.Hide() end
+end
+
 function AutoBandWindow.Show()
+    if AutoBand.solo_paused then return end
     WindowSetShowing(AutoBandWindow.name, true)
     if legacy and not legacy.Active() then legacy.FitSidebar() end
     AutoBandWindow.show_selected_tab()
 end
 
--- These three views reuse the original control handlers and their saved keys.
+-- These pages share handlers and saved keys.
 local function refresh_page(tab, opts)
     if tab.page == "members" then
         AutoBandWindowTools.RefreshMembers()
@@ -179,8 +200,7 @@ local function refresh_page(tab, opts)
     end
 end
 
--- Exactly one page visible; its tab pressed. Page Show() is the page entry: it also
--- loads edit boxes from the saved values.
+-- Page entry refreshes clean fields without replacing edits on a parked control.
 function AutoBandWindow.show_selected_tab(switching)
     local classic = legacy and legacy.Active()
     if classic then AutoBandWindow.SelectedTab = legacy.Tab(AutoBandWindow.SelectedTab) end
@@ -190,6 +210,7 @@ function AutoBandWindow.show_selected_tab(switching)
     if AutoBandWindow.Tabs[AutoBandWindow.SelectedTab] == nil then
         AutoBandWindow.SelectedTab = AB_const.TABS_TOOLS
     end
+    if AutoBandWindow.SelectedTab ~= AB_const.TABS_TEMPLATE then close_template_dialogs() end
     if classic then legacy.Page(AutoBandWindow.SelectedTab) end
     local shell_footer = AutoBandWindow.SelectedTab ~= AB_const.TABS_TEMPLATE
     for _, control in ipairs(FOOTER) do
@@ -213,7 +234,7 @@ function AutoBandWindow.show_selected_tab(switching)
     elseif tab.module then
         tab.module.Show()
     else
-        refresh_page(tab, { distance_changed = true, prefix_text_changed = true, pm_limit_changed = true })
+        refresh_page(tab, {})
         WindowSetShowing(tab.window, true)
     end
     if classic then
@@ -327,6 +348,18 @@ function AutoBandWindow.toggle_mapicon(value)
 end
 
 -- Global strip handlers ----------------------------------------------------------
+function AutoBandWindow.OnPauseSoloCheckBox()
+    AutoBand.set_allow_solo(not ButtonGetPressedFlag(SOLO_CHECK))
+end
+
+function AutoBandWindow.OnClickPauseSoloLabel()
+    C.label_toggle(SOLO_CHECK, AutoBandWindow.OnPauseSoloCheckBox)
+end
+
+function AutoBandWindow.OnPauseSoloMouseOver()
+    C.show_tooltip("Pause AutoBand while you are not in a party or warband.")
+end
+
 function AutoBandWindow.OnPmBlockCheckBox()
     AutoBand.set_block_outgoing_pms(ButtonGetPressedFlag(PM_CHECK) == true)
     AutoBandWindow.RefreshGlobalStrip()

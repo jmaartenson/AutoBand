@@ -3,13 +3,8 @@
 -- Rank setters also arm the short rank-enforcement grace window when /ab akl
 -- is already enabled, so leaders can finish tweaking thresholds first.
 
-if type(AutoBand) ~= "table" then
-    AutoBand = {}
-end
-
-local rr_module = AutoBand._realmrank_module or {}
-local rr_const = rr_module.const or {}
-local rr_fn = rr_module.fn or {}
+local rr_const = AutoBand._realmrank_module.const
+local rr_fn = AutoBand._realmrank_module.fn
 
 local ONLINE_MONITOR_INTERVAL_SECONDS = rr_const.ONLINE_MONITOR_INTERVAL_SECONDS or 60
 local REALMRANK_CSV_FILE_NAME = rr_const.REALMRANK_CSV_FILE_NAME or "AutoBand_RealmRank.csv"
@@ -35,69 +30,6 @@ local print_online_snapshot_line = rr_fn.print_online_snapshot_line
 local get_cache_first_snapshot_state = rr_fn.get_cache_first_snapshot_state
 local print_online_match_chunks = rr_fn.print_online_match_chunks
 local online_color_text = rr_fn.online_color_text
-
-if type(ensure_online_monitor_runtime) ~= "function" then
-    ensure_online_monitor_runtime = function() end
-end
-if type(get_online_enemy_mark_groups) ~= "function" then
-    get_online_enemy_mark_groups = function() return nil end
-end
-if type(find_online_enemy_group_by_key) ~= "function" then
-    find_online_enemy_group_by_key = function() return nil end
-end
-if type(print_online_enemy_group_list) ~= "function" then
-    print_online_enemy_group_list = function() end
-end
-if type(clear_online_default_group) ~= "function" then
-    clear_online_default_group = function() end
-end
-if type(normalize_online_group_key) ~= "function" then
-    normalize_online_group_key = function(value)
-        if type(value) ~= "string" then
-            return nil
-        end
-        local ok_lower, lowered = pcall(string.lower, value)
-        if ok_lower then
-            return lowered
-        end
-        return nil
-    end
-end
-if type(sync_online_monitors_saved) ~= "function" then
-    sync_online_monitors_saved = function() end
-end
-if type(clear_online_monitors) ~= "function" then
-    clear_online_monitors = function() return 0 end
-end
-if type(print_online_monitor_list) ~= "function" then
-    print_online_monitor_list = function() end
-end
-if type(collect_online_group_matches) ~= "function" then
-    collect_online_group_matches = function() return {} end
-end
-if type(print_online_group_report) ~= "function" then
-    print_online_group_report = function() end
-end
-if type(get_friend_list_entries) ~= "function" then
-    get_friend_list_entries = function() return nil, "friends helper unavailable" end
-end
-if type(sort_online_matches) ~= "function" then
-    sort_online_matches = function() end
-end
-if type(print_online_snapshot_line) ~= "function" then
-    print_online_snapshot_line = function() return false end
-end
-if type(get_cache_first_snapshot_state) ~= "function" then
-    get_cache_first_snapshot_state = function(_error_context) return nil end
-end
-if type(print_online_match_chunks) ~= "function" then
-    print_online_match_chunks = function() end
-end
-if type(online_color_text) ~= "function" then
-    online_color_text = function(text)
-        return tostring(text or "")
-    end
-end
 
 local function online_monitor_usage()
     AB_util.print("Usage: /ab online monitor <group>[, <group>...]")
@@ -506,8 +438,7 @@ local function cmd_online_monitor(args, groups)
     local is_removal = subcmd == "clear" or subcmd == "reset" or subcmd == "off" or subcmd == "none" or
         subcmd == "remove" or subcmd == "delete" or subcmd == "del" or subcmd == "rm"
 
-    -- Without Enemy (or with no markgroups) only removals work: saved monitors for
-    -- groups that no longer exist must stay removable.
+    -- Saved monitors can be removed even when Enemy or the group is unavailable.
     if type(groups) ~= "table" or #groups == 0 then
         if not is_removal then
             return
@@ -1195,27 +1126,7 @@ local function cmd_online_print_group_report(groups, query)
         return
     end
 
-    local display_lookup = snapshot_state.display_lookup
-    local charid_lookup = snapshot_state.charid_lookup
-    local level_lookup = snapshot_state.level_lookup
-    local careerline_lookup = snapshot_state.careerline_lookup
-    local careername_lookup = snapshot_state.careername_lookup
-    local careericon_lookup = snapshot_state.careericon_lookup
-    local faction_lookup = snapshot_state.faction_lookup
-    local role_lookup = snapshot_state.role_lookup
-    local matches = collect_online_group_matches(
-        group,
-        snapshot_state.online_lookup,
-        display_lookup,
-        level_lookup,
-        careerline_lookup,
-        charid_lookup,
-        careername_lookup,
-        careericon_lookup,
-        faction_lookup,
-        role_lookup,
-        { include_enemy_killspam = true }
-    )
+    local matches = collect_online_group_matches(group, snapshot_state, { include_enemy_killspam = true })
     print_online_group_report(
         group.name_s,
         group.color,
@@ -1230,8 +1141,7 @@ function AutoBand.print_online_monitor_summary()
     print_online_monitor_list(get_online_enemy_mark_groups({}))
 end
 
--- Settings UI "Check now" for one markgroup key. The gate runs first: nothing is
--- collected or printed beyond the reason unless Enemy and fresh CSV are available.
+-- Check now reports the reason if Enemy or fresh CSV data is unavailable.
 function AutoBand.check_online_markgroup(key)
     local available, status, reason = false, "unavailable", "unavailable"
     if type(AutoBand.peek_online_markgroup_availability) == "function" then
@@ -1263,8 +1173,7 @@ function AutoBand.cmd_online(args)
     end
 
     if groups == nil then
-        -- Enemy addon not installed/initialized: command is optional and should
-        -- quietly no-op without chat noise. Clearing a saved default still works.
+        -- Without Enemy, only clearing a saved default is available here.
         if action == "default" and #args >= 2 then
             local default_arg = normalize_online_group_key(table.concat(args, " ", 2))
             if default_arg == "clear" or default_arg == "none" or default_arg == "off" then

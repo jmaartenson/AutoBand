@@ -4,8 +4,6 @@
 AutoBand.ScoreboardProbe = AutoBand.ScoreboardProbe or {}
 local ScoreboardProbe = AutoBand.ScoreboardProbe
 
--- Keep wording/icons/sample data together so scoreboard iteration stays inside
--- this module instead of leaking presentation-only edits back into AutoBand.lua.
 ScoreboardProbe.command_help = "[sample] [wb|warband|popup] preview current WB top 3 and confirm sending it to /wb"
 ScoreboardProbe.command_print_id = 82.25
 ScoreboardProbe.stat_definitions = {

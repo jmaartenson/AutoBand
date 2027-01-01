@@ -31,7 +31,7 @@ function M.short_name(id)
 end
 
 -- Career shorthand from https://wiki.returnofreckoning.com/Glossary
--- Keep the longer labels in the template editor and ordinary chat.
+-- The editor uses abbreviations. Adverts and party notes shorten names to fit.
 local abbreviations = {
     [C.IRON_BREAKER] = "IB", [C.SWORDMASTER] = "SM", [C.BLACK_ORC] = "BO",
     [C.BLACKGUARD] = "BG", [C.CHOSEN] = "CH", [C.ARCHMAGE] = "AM",
@@ -44,10 +44,26 @@ function M.abbreviation(id)
     return abbreviations[id] or short[id]
 end
 
+-- BW/Sorc weighting changes the cap, not the career the leader requests.
+function M.is_weighted_caster(id)
+    return id == C.BRIGHT_WIZARD or id == C.SORCERER
+end
+
+function M.reservation_role(id, role, settings)
+    if M.is_weighted_caster(id) and (role == AB_const.MDPS or role == AB_const.RDPS) then
+        return settings.bw_sorc_as_mdps and AB_const.MDPS or AB_const.RDPS
+    end
+    return role
+end
+
+function M.is_off_spec(id, role)
+    return not M.is_weighted_caster(id) and AB_const.CAREERLINE_MAP[id] ~= role
+end
+
 function M.supports_role(id, role)
     if not names[id] then return false end
     if AB_const.CAREERLINE_MAP[id] == role then return true end
-    if id == C.BRIGHT_WIZARD or id == C.SORCERER then return role == AB_const.MDPS end
+    if M.is_weighted_caster(id) then return role == AB_const.MDPS end
     return AB_const.CAREERLINE_MAP[AB_wb.get_alt_spec_transformed_career(id)] == role
 end
 
@@ -61,7 +77,8 @@ local cap_keys = { tank = "max_tanks", healer = "max_healers", dps = "max_dps", 
 local function compile(layout, saved, faction)
     if type(layout) ~= "table" then return nil, "Missing template layout." end
     local plan = { slots = {}, by_role = {}, requested = {}, missing = {}, reserved = {},
-        split = saved.dps_weighting_enabled, faction = faction or AutoBand.faction }
+        split = saved.dps_weighting_enabled, faction = faction or AutoBand.faction,
+        bw_sorc_as_mdps = saved.bw_sorc_as_mdps }
     for group = 1, AB_const.MAX_WB_GROUPS do
         local row = layout[group]
         if row ~= nil and type(row) ~= "table" then return nil, "Invalid template group." end
@@ -69,7 +86,8 @@ local function compile(layout, saved, faction)
             local slot = row and row[index]
             if slot ~= nil and type(slot) ~= "table" then return nil, "Invalid template slot." end
             if slot and slot.careerLine ~= nil then
-                local id, role = slot.careerLine, slot.role
+                local id = slot.careerLine
+                local role = M.reservation_role(id, slot.role, saved)
                 if not M.supports_role(id, role) then return nil, "Invalid career for this role." end
                 if AB_const.CAREERLINE_FACTIONMAP[id] ~= plan.faction then
                     return nil, "Pick careers from your realm."
@@ -150,7 +168,7 @@ function M.excluded(player, saved, ignored)
     return saved.autokick_we_wh_enabled and (id == C.WITCH_ELF or id == C.WITCH_HUNTER)
 end
 
--- Register only members surviving the earlier race, rank, ignore and zone rules.
+-- Only members who pass the race, rank, ignore and zone checks can fill a reservation.
 -- Do not infer a player's career from the role (an alt spec can change it).
 function M.observe(plan, player, below_rank, social_rank, is_leader)
     if not player.name or not names[player.careerLine] or not AB_const.ROLE_CATEGORIES[player.role] or
@@ -158,7 +176,8 @@ function M.observe(plan, player, below_rank, social_rank, is_leader)
         plan.invalid = true
         return
     end
-    local by_career = plan.by_role[player.role]
+    -- A custom DPS assignment changes the count, not the caster's identity.
+    local by_career = plan.by_role[M.reservation_role(player.careerLine, player.role, plan)]
     local target = by_career and by_career[player.careerLine]
     if is_leader and no_leader_slot(plan, AutoBand.saved, player.careerLine, player.role) then plan.invalid = true end
     if target and not below_rank then
@@ -242,7 +261,7 @@ function M.note_parts(summary, style, stealth_suffix, budget, separator)
     local function add(slot)
         local count = style == "micro" and slot.need == 1 and "" or tostring(slot.need)
         local prefix = count .. (compact and "" or " ")
-        if AB_const.CAREERLINE_MAP[slot.id] ~= slot.role then
+        if M.is_off_spec(slot.id, slot.role) then
             local spec = slot.role == "mdps" and "m" or "r"
             prefix = prefix .. spec .. (compact and "" or "DPS ")
         end
@@ -274,7 +293,7 @@ function M.request_text(slot, style)
     local icon_only = style == "micro" and icon
     local name = style and M.abbreviation(slot.id) or M.short_name(slot.id)
     local label = icon_only and "" or " " .. name
-    if AB_const.CAREERLINE_MAP[slot.id] ~= slot.role then
+    if M.is_off_spec(slot.id, slot.role) then
         label = (slot.role == "mdps" and " mDPS" or " rDPS") .. label
     end
     return tostring(slot.need) .. (icon_only or (icon and " " .. icon) or "") .. label

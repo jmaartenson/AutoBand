@@ -19,55 +19,9 @@ local function preview_window_exists(name)
     return ok_exists and exists == true
 end
 
-local function build_preview_lines(commands)
-    if type(AutoBand) == "table" and type(AutoBand.ScoreboardProbe) == "table" and
-       type(AutoBand.ScoreboardProbe.BuildPreviewLines) == "function" then
-        return AutoBand.ScoreboardProbe.BuildPreviewLines(commands)
-    end
-
-    local lines = {}
-    if type(commands) ~= "table" then
-        return lines
-    end
-    for i = 1, #commands do
-        local line = tostring(commands[i] or "")
-        line = string.gsub(line, "^/wb%s+", "")
-        line = string.gsub(line, '%<LINK[^>]-text="([^"]*)"[^>]*%>', "%1")
-        lines[#lines + 1] = line
-    end
-    return lines
-end
-
 local function build_summary_text()
     return "Review the formatted preview below.\n"
         .. "Confirm to send it to /wb."
-end
-
-local function can_send_to_wb()
-    if type(AutoBand) == "table" and type(AutoBand.ScoreboardProbe) == "table" and
-       type(AutoBand.ScoreboardProbe.CanSendToWarband) == "function" then
-        return AutoBand.ScoreboardProbe.CanSendToWarband()
-    end
-
-    if type(AutoBand) ~= "table" then
-        return false
-    end
-
-    if type(AutoBand.is_wb_leader) == "function" then
-        local ok_leader, is_leader = pcall(AutoBand.is_wb_leader)
-        if ok_leader and is_leader == true then
-            return true
-        end
-    end
-
-    if type(AutoBand.is_assistant) == "function" then
-        local ok_assistant, is_assistant = pcall(AutoBand.is_assistant)
-        if ok_assistant and is_assistant == true then
-            return true
-        end
-    end
-
-    return false
 end
 
 local function print_commands_locally(commands)
@@ -139,7 +93,7 @@ function AutoBandWindowScoreboardPreview.OnConfirm()
         return
     end
 
-    if not can_send_to_wb() then
+    if not AutoBand.ScoreboardProbe.CanSendToWarband() then
         if type(AB_util) == "table" and type(AB_util.print) == "function" then
             AB_util.print("Only the WB leader or an assistant can send scoreboard output to /wb. Showing it locally instead.")
         end
@@ -168,7 +122,7 @@ function AutoBandWindowScoreboardPreview.ShowModal(commands)
             AutoBandWindowScoreboardPreview.name .. "SummaryLabel",
             preview_to_wstring(build_summary_text())
         )
-        local preview_lines = build_preview_lines(commands)
+        local preview_lines = AutoBand.ScoreboardProbe.BuildPreviewLines(commands)
         LabelSetText(
             AutoBandWindowScoreboardPreview.name .. "DetailsLabel",
             preview_to_wstring(table.concat(preview_lines, "\n\n"))

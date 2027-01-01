@@ -1,5 +1,5 @@
--- Reuse the live controls. Only their parents, anchors and presentation change.
--- The four-tab layout follows 0.9.84. The narrow three-tab layout follows 0.9.82.
+-- All layouts share controls. Switching changes their parents, anchors and presentation.
+-- Legacy has four tabs. Old Legacy has three.
 AutoBandWindowLegacy = {}
 local Layout = AutoBandWindowLegacy
 local shell, body = "AutoBandWindow", "AutoBandTabsWindow"
@@ -114,9 +114,8 @@ local function section(p,key,y,w,title_width)
     move(p..key,p,24,y,title_width or w-48,24)
 end
 
--- Leave newer controls instantiated so their state and edit buffers survive.
--- Members is never selected in a native layout. Its original children move
--- onto Tools and Config, so it can also hold controls only used by More.
+-- Members is hidden in both native layouts. Park controls there to preserve
+-- their edit buffers while they are off screen.
 local function park(p,keys)
     for key in keys:gmatch("%S+") do
         move(p..key,shell.."MembersTab",0,0)
@@ -221,7 +220,7 @@ local function tools_page()
     button(p,"PmLimitApply",492,742,84)
 end
 
--- Original stacked [+] and [-] controls, with the value to their left.
+-- The value sits to the left of the stacked plus and minus buttons.
 local function vertical(p,key,value,x,y,w)
     move(p..value.."Label",p,x-w-4,y+7,w,26)
     move(p.."ButtonPlus"..key,p,x,y)
@@ -230,10 +229,10 @@ end
 
 local function templates_page()
     local p = tpl
-    -- The native tabs and More share the same role grid, including reservations.
+    -- The grid and its career switch belong to Templates in both layouts.
     local col = compact and 110 or 138
     local first = compact and 5 or 24
-    local caption_y = compact and 105 or 74
+    local caption_y = compact and 143 or 74
     local row = compact and 30 or 26
     for group=1,4 do
         local x = first+(group-1)*col
@@ -243,7 +242,7 @@ local function templates_page()
         for slot=1,6 do
             move(elem.."Role"..group..slot,p,x,caption_y+slot*row-(compact and 0 or 2),col,24)
         end
-        move(elem.."CheckBox"..group,p,x+(col-22)/2,compact and 325 or 257,22,22)
+        move(elem.."CheckBox"..group,p,x+(col-22)/2,compact and 363 or 257,22,22)
     end
     label(p.."ComboBoxLabel",compact and "Templates:" or "Templates")
     label(p.."DefaultLabel","Default")
@@ -253,49 +252,53 @@ local function templates_page()
         move(p.."ComboBox",p,30,36)
         move(p.."DefaultLabel",p,306,42,82,26)
         move(p.."DefaultCheckBox",p,394,39)
-        separator(p,1,77,450)
-        separator(p,2,367,450)
-        move(p.."RolesHeader",p,30,400,390,24)
+        check(p,"Career",30,77,230)
+        separator(p,1,115,450)
+        move(p.."CareerHint",p,15,394,420,24)
+        separator(p,2,420,450)
+        move(p.."RolesHeader",p,30,453,390,24)
         park(p,"RolesLabel")
         for i,k in ipairs({"Tanks","Healers","Dps"}) do
             local x = 56+(i-1)*110
-            move(p..k.."Label",p,x,437,110,24)
-            vertical(p,k,k.."Value",x+68,468,40)
+            move(p..k.."Label",p,x,490,110,24)
+            vertical(p,k,k.."Value",x+68,521,40)
         end
-        separator(p,3,531,450)
-        button(p,"Org",40,576,170,"Organize WB")
-        button(p,"OrgSelected",230,576,180,"Organize WB (template)")
-        check(p,"RightClickTemplateMenu",52,646,350)
+        separator(p,3,584,450)
+        button(p,"Org",40,629,170,"Organize WB")
+        button(p,"OrgSelected",230,629,180,"Organize WB (template)")
+        check(p,"RightClickTemplateMenu",52,699,350)
         label(p.."RightClickTemplateMenuLabel","Templates in icon right-click menu")
     else
         move(p.."ComboBoxLabel",p,24,10,270,24)
         move(p.."ComboBox",p,24,40)
-        check(p,"Default",306,43,242)
-        section(p,"RolesHeader",324,600,274)
-        move(p.."RolesLabel",p,306,326,270,20)
+        check(p,"Default",306,43,86)
+        check(p,"Career",432,43,116)
+        move(p.."CareerHint",p,24,283,552,24)
+        section(p,"RolesHeader",340,600,274)
+        move(p.."RolesLabel",p,306,342,270,20)
         for i,k in ipairs({"Tanks","Healers","Dps"}) do
             local x = 24+(i-1)*184
-            move(p..k.."Label",p,x,352,184,24)
-            move(p.."ButtonMinus"..k,p,x+56,382)
-            move(p.."ButtonPlus"..k,p,x+110,382)
+            move(p..k.."Label",p,x,368,184,24)
+            move(p.."ButtonMinus"..k,p,x+56,398)
+            move(p.."ButtonPlus"..k,p,x+110,398)
         end
-        section(p,"PlacementHeader",438,600)
+        section(p,"PlacementHeader",454,600)
         label(p.."PlacementHeader","Placement")
         label(p.."AlgoLabel","Distribution Algorithm")
-        for _,v in ipairs({{"Algo",468},{"Focus",508}}) do
+        for _,v in ipairs({{"Algo",484},{"Focus",524}}) do
             move(p..v[1].."Label",p,24,v[2]+5)
             move(p..v[1].."ComboBox",p,240,v[2])
         end
-        move(p.."DistanceLabel",p,24,556)
-        move(p.."DistanceEditBox",p,240,550)
-        button(p,"DistanceApply",370,545,112)
-        check(p,"GuildGrouping",24,595,524)
-        section(p,"OrganizeHeader",659,600)
+        move(p.."DistanceLabel",p,24,572)
+        move(p.."DistanceEditBox",p,240,566)
+        button(p,"DistanceApply",370,561,112)
+        check(p,"GuildGrouping",24,611,524)
+        section(p,"OrganizeHeader",675,600)
         label(p.."OrganizeHeader","Organize")
-        check(p,"RightClickTemplateMenu",24,691,246)
-        check(p,"MapIcon",306,691,242)
-        button(p,"Org",24,725,160,"Organize WB")
-        button(p,"OrgSelected",194,725,240,"Organize WB (template)")
+        check(p,"RightClickTemplateMenu",24,707,246)
+        check(p,"MapIcon",306,707,242)
+        button(p,"Org",24,741,160,"Organize WB")
+        button(p,"OrgSelected",194,741,240,"Organize WB (template)")
     end
     for i,k in ipairs({"Save","Delete","Apply"}) do
         local x = compact and ({10,145,310})[i] or ({24,146,464})[i]
@@ -532,18 +535,35 @@ end
 local layout_key, placed
 local lift = { sidebar=80, legacy=121, oldlegacy=133 }
 
+local function moved_since_placement(last)
+    local x,y = WindowGetScreenPosition(shell)
+    if not x or not y then return end
+    if math.abs(x-last.x)<0.5 and math.abs(y-last.y)<0.5 then return end
+    -- A scale change also moves a Root anchor in physical pixels.
+    local ratio = WindowGetScale("Root")/last.root
+    if math.abs(x-last.x*ratio)<0.5 and math.abs(y-last.y*ratio)<0.5 then return end
+    return x,y
+end
+
 function Layout.SavePosition()
     local last = placed
     placed = nil
     if not last or not DoesWindowExist(shell) then return end
-    local x,y = WindowGetScreenPosition(shell)
-    if not x or not y or (math.abs(x-last.x)<0.5 and math.abs(y-last.y)<0.5) then return end
+    local x,y = moved_since_placement(last)
+    if not x then return end
+    local sw,sh = GetScreenResolution()
+    if not sw or not sh or sw<=0 or sh<=0 then return end
     local saved = AutoBand.saved
     saved.window_positions = saved.window_positions or {}
     saved.window_positions[last.key] = {
-        x = math.max(0,math.min(1,x/last.sw)),
-        y = math.max(0,math.min(1,y/last.sh)),
+        x = math.max(0,math.min(1,x/sw)),
+        y = math.max(0,math.min(1,y/sh)),
     }
+end
+
+local function anchor(name,x,y,root)
+    WindowClearAnchors(name)
+    WindowAddAnchor(name,"topleft","Root","topleft",x/root,y/root)
 end
 
 local function resize(w,h)
@@ -555,7 +575,7 @@ local function resize(w,h)
     local scale = valid and math.min(root,sw/w,sh/h) or root
     local old_scale = WindowGetScale(shell)
     local changed_size = old_scale~=scale or W.WIDTH~=w or W.HEIGHT~=h
-    if placed and not changed_size and placed.sw==sw and placed.sh==sh then return end
+    if placed and not changed_size and placed.sw==sw and placed.sh==sh and placed.root==root then return end
     Layout.SavePosition()
     if changed_size then
         if old_scale~=scale then WindowSetScale(shell,scale) end
@@ -571,9 +591,8 @@ local function resize(w,h)
     local y = p and p.y*sh or (sh-base_height*scale)/2-lift[layout_key]*scale
     x = math.max(0,math.min(x,sw-w*scale))
     y = math.max(0,math.min(y,sh-h*scale))
-    WindowClearAnchors(shell)
-    WindowAddAnchor(shell,"topleft","Root","topleft",x/root,y/root)
-    placed = {key=layout_key,x=x,y=y,sw=sw,sh=sh}
+    anchor(shell,x,y,root)
+    placed = {key=layout_key,x=x,y=y,sw=sw,sh=sh,root=root}
 end
 
 function Layout.FitSidebar()
@@ -609,14 +628,15 @@ function Layout.Page(id)
     end
     move(shell.."VersionLabel",shell,-18,-32,nil,nil,"bottomright","right")
     for index,name in pairs(tabs) do ButtonSetPressedFlag(name,id==index) end
+    Layout.RefitMore()
 end
 
 local toggle = shell.."LegacyMore"
--- More is a second native window. Only controls absent from the original
--- tabs move here. The template grid remains usable in the main window.
+-- More opens beside the main window. The template grid remains usable
+-- while the additional controls are open.
 local extras = "AutoBandLegacyExtras"
 local options = extras.."Options"
-local section_id, extra_tabs
+local section_id, extra_tabs, extra_position
 local extra_titles = {[1]="Options",[8]="Recruitment",[7]="Chat & PMs",[4]="Realm"}
 local function extra_page(id)
     return id==1 and options or AutoBandWindow.Tabs[id].window
@@ -638,6 +658,11 @@ function Layout.CloseMore()
     section_id = nil
     WindowSetShowing(extras,false)
     ButtonSetPressedFlag(toggle,false)
+    if placed and placed.shifted then
+        Layout.SavePosition()
+        resize(AutoBandWindow.WIDTH,AutoBandWindow.HEIGHT)
+    end
+    extra_position = nil
     if AutoBandWindowArrivals then return AutoBandWindowArrivals.SetCovered(false) end
 end
 
@@ -678,19 +703,75 @@ function Layout.RefreshMore(opts)
     end
 end
 
--- Keep the panel inside the screen even when the main window is near an edge.
-local function place_extra(h)
+-- Only move the main window if neither side has room. Record that shift
+-- as automatic so closing More can restore the player's original position.
+function Layout.RefitMore()
+    if not section_id or not placed then return end
+    local h = section_id==1 and (compact and 530 or 218) or 672
+    local root,sw,sh = placed.root,placed.sw,placed.sh
     local x,y = WindowGetScreenPosition(shell)
-    local sw,sh = GetScreenResolution()
-    local root = WindowGetScale("Root")
-    local scale = math.min(root,sw/600,sh/h)
-    local right = x+AutoBandWindow.WIDTH*WindowGetScale(shell)+4
-    local left = x-600*scale-4
-    local target = right+600*scale<=sw and right or (left>=0 and left or sw-600*scale)
-    WindowClearAnchors(extras)
+    local w = AutoBandWindow.WIDTH*WindowGetScale(shell)
+    local scale = math.min(root,sh/h,math.max(1,sw-w-4)/600)
+    local mw,mh = 600*scale,h*scale
+    local prev = extra_position
+    local left,top,manual
+    if prev then
+        local px,py = WindowGetScreenPosition(extras)
+        manual = prev.manual or math.abs(px-prev.x)>0.5 or math.abs(py-prev.y)>0.5
+        if manual then
+            left = math.max(0,math.min(px,sw-mw))
+            top = math.max(0,math.min(py,sh-mh))
+        end
+    end
+    local bottom = y+AutoBandWindow.HEIGHT*WindowGetScale(shell)
+    if not manual or (left<x+w and left+mw>x and top<bottom and top+mh>y) then
+        manual = false
+        local right = sw-x-w
+        local on_right = right>=mw+4 or (x<mw+4 and right>=x)
+        local nx = on_right and math.min(x,sw-w-mw-4) or math.max(x,mw+4)
+        nx = math.max(0,math.min(nx,sw-w))
+        if math.abs(nx-x)>0.01 then
+            anchor(shell,nx,y,root)
+            placed.x = nx
+            placed.shifted = true
+        end
+        left = on_right and nx+w+4 or nx-mw-4
+        top = math.max(0,math.min(y,sh-mh))
+    end
     WindowSetScale(extras,scale)
     WindowSetDimensions(extras,600,h)
-    WindowAddAnchor(extras,"topleft","Root","topleft",math.max(0,target)/root,math.max(0,math.min(y,sh-h*scale))/root)
+    anchor(extras,left,top,root)
+    extra_position = {x=left,y=top,manual=manual}
+end
+
+local function refit_open_windows()
+    resize(AutoBandWindow.WIDTH,AutoBandWindow.HEIGHT)
+    Layout.RefitMore()
+    if AutoBandWindowArrivals then AutoBandWindowArrivals.Reposition() end
+end
+
+function Layout.OnDisplayChanged()
+    if not AutoBandWindow.showing() then return end
+    -- The client may have moved the anchors already. Refit from saved data.
+    placed, extra_position = nil,nil
+    refit_open_windows()
+end
+
+function Layout.OnPointerUp()
+    if not placed or not AutoBandWindow.showing() or not moved_since_placement(placed) then return end
+    Layout.SavePosition()
+    refit_open_windows()
+end
+
+function Layout.RegisterWindowEvents()
+    if type(WindowRegisterEventHandler)~="function" then return end
+    local events = SystemData.Events or {}
+    for _,event in ipairs({"RESOLUTION_CHANGED","CUSTOM_UI_SCALE_CHANGED","L_BUTTON_UP_PROCESSED"}) do
+        if events[event] then
+            local handler = event=="L_BUTTON_UP_PROCESSED" and "OnPointerUp" or "OnDisplayChanged"
+            WindowRegisterEventHandler(shell,events[event],"AutoBandWindowLegacy."..handler)
+        end
+    end
 end
 
 local function select_extra(id)
@@ -698,7 +779,7 @@ local function select_extra(id)
     if not section_id and AutoBandWindowArrivals then AutoBandWindowArrivals.SetCovered(true) end
     section_id = id
     local option = id==1
-    place_extra(option and (compact and 570 or 265) or 672)
+    Layout.RefitMore()
     for k,n in pairs(extra_tabs) do
         ButtonSetPressedFlag(n,k==id)
         WindowSetShowing(extra_page(k),k==id)
@@ -711,7 +792,7 @@ local function select_extra(id)
     if id==AB_const.TABS_RECRUITMENT then
         AutoBandWindowRecruitment.Show()
     else
-        Layout.RefreshMore({distance_changed=true, prefix_text_changed=true, pm_limit_changed=true, refresh_text_changed=true})
+        Layout.RefreshMore()
     end
     local field = option and (compact and tpl.."DistanceEditBox" or nil) or AutoBandWindow.Tabs[id].first_edit
     if field and type(WindowAssignFocus)=="function" then WindowAssignFocus(field,false) end
@@ -746,7 +827,7 @@ local function configure_more()
     local edge = (600-#ids*tw)/2
     LabelSetText(extras.."TitleBarText",L"AutoBand - More")
     -- A sibling button can draw through Options but lose clicks to it.
-    move(extras.."OpenTemplate",options,306,92)
+    move(extras.."OpenTemplate",options,184,86)
     ButtonSetText(extras.."OpenTemplate",L"Open Templates")
     ButtonSetText(extras.."Defaults",L"Restore Defaults")
     native_window(extras.."Left","EA_Window_TabSeparatorLeftSide",extras,0,61,edge,6)
@@ -771,8 +852,6 @@ local function configure_more()
     extra_check(tools,"RecruitButton",24,23,246)
     extra_check(tpl,"LeftClickOrganize",306,23,242)
     separator(options,1,58,600)
-    extra_check(tpl,"Career",24,99,246)
-    move(tpl.."CareerHint",options,24,142,552,24)
     if not compact then return end
     separator(shell.."ChatTab","Chat",296,600)
     separator(realm,"Stats",107,600)
@@ -780,27 +859,25 @@ local function configure_more()
     separator(realm,"Data",359,600)
     move(realm.."WBLeadNotifyCheckBox",realm,24,172)
     move(realm.."WBLeadNotifyLabel",realm,52,175)
-    separator(options,2,173,600)
-    extra_check(tpl,"MapIcon",24,211,246)
-    extra_check(tools,"ArrivalTags",306,211,110)
+    separator(options,2,133,600)
+    extra_check(tpl,"MapIcon",24,171,246)
+    extra_check(tools,"ArrivalTags",306,171,110)
     move(tools.."ArrivalLink",options)
-    extra_check(shell,"Warband",24,249,246)
-    extra_check(shell,"PmBlock",306,249,242)
-    separator(options,3,287,600)
-    move(tools.."PurposeLabel",options,24,328)
-    move(tools.."PurposeComboBox",options,197,323)
-    move(cfg.."CustomRolesLink",options,460,328,120,26)
-    move(tpl.."FocusLabel",options,24,370,156,26)
-    move(tpl.."FocusComboBox",options,197,365)
-    move(tpl.."DistanceLabel",options,24,415,168,26)
+    separator(options,3,247,600)
+    move(tools.."PurposeLabel",options,24,288)
+    move(tools.."PurposeComboBox",options,197,283)
+    move(cfg.."CustomRolesLink",options,460,288,120,26)
+    move(tpl.."FocusLabel",options,24,330,156,26)
+    move(tpl.."FocusComboBox",options,197,325)
+    move(tpl.."DistanceLabel",options,24,375,168,26)
     label(tpl.."DistanceLabel","Distance split")
-    move(tpl.."DistanceEditBox",options,197,409)
-    move(tpl.."DistanceApplyButton",options,327,404)
-    move(cfg.."RadiusLabel",options,24,460,166,26)
+    move(tpl.."DistanceEditBox",options,197,369)
+    move(tpl.."DistanceApplyButton",options,327,364)
+    move(cfg.."RadiusLabel",options,24,420,166,26)
     label(cfg.."RadiusLabel","Too far radius")
-    move(cfg.."ButtonMinusRadius",options,197,459)
+    move(cfg.."ButtonMinusRadius",options,197,419)
     move(cfg.."RadiusValueLabel",options)
-    move(cfg.."ButtonPlusRadius",options,259,459)
+    move(cfg.."ButtonPlusRadius",options,259,419)
 end
 
 local theme_button = shell.."LegacyTheme"
@@ -844,6 +921,7 @@ function Layout.Apply(key)
     WindowSetShowing(shell.."LegacyBackground",enabled)
     WindowSetShowing(shell.."LegacyRule",key=="legacy")
     WindowSetShowing(shell.."LegacyShade",key=="legacy")
+    Layout.CloseMore()
     Layout.SavePosition()
     layout_key = enabled and key or "sidebar"
     if not legacy and not enabled then
@@ -851,7 +929,6 @@ function Layout.Apply(key)
         if AutoBandWindowArrivals then AutoBandWindowArrivals.Reposition() end
         return
     end
-    Layout.CloseMore()
     local prior = W.SelectedTab
     if legacy then restore() end
     legacy, compact = enabled, key=="oldlegacy"
@@ -866,13 +943,20 @@ function Layout.Apply(key)
         for i=1,count do
             top_tab(i,start+(i-1)*width,32,width)
         end
-        if not compact then
-            pin("PmBlockCheckBox",24,81)
-            pin("PmBlockLabel",52,84,230,26)
-            pin("WarbandCheckBox",306,81)
-            pin("WarbandLabel",334,84,220,26)
+        local parent, y = compact and options or shell, compact and 209 or 81
+        local function switch(id, x, label_width)
+            move(shell..id.."CheckBox",parent,x,y)
+            move(shell..id.."Label",parent,x+28,y+3,label_width,26)
+        end
+        if compact then
+            switch("Warband",24,152)
+            switch("PmBlock",214,167)
+        else
+            switch("PmBlock",24,167)
+            switch("Warband",229,152)
             realm_page()
         end
+        switch("PauseSolo",419,141)
         tools_page()
         templates_page()
         if compact then old_config() else configuration() end

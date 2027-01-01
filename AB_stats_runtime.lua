@@ -3,16 +3,10 @@
 -- Automatic reports maintain their own last_auto_* baseline separate from
 -- manual /ab stats reads so each path can report elapsed time independently.
 
-if type(AutoBand) ~= "table" then
-    AutoBand = {}
-end
-
-local stats_module = AutoBand._realmstats_module or {}
-local stats_const = stats_module.const or {}
-local stats_fn = stats_module.fn or {}
+local stats_const = AutoBand._realmstats_module.const
+local stats_fn = AutoBand._realmstats_module.fn
 
 local ONLINE_MONITOR_STARTUP_DELAY_SECONDS = stats_const.ONLINE_MONITOR_STARTUP_DELAY_SECONDS or 10
-local REALMSTATS_SHIFT_THRESHOLD_DEFAULT_PERCENT = stats_const.REALMSTATS_SHIFT_THRESHOLD_DEFAULT_PERCENT or 2
 
 local ensure_realmstats_startup_runtime = stats_fn.ensure_realmstats_startup_runtime
 local realmstats_reset_startup_runtime = stats_fn.realmstats_reset_startup_runtime
@@ -20,55 +14,9 @@ local realmstats_copy_snapshot = stats_fn.realmstats_copy_snapshot
 local realmstats_print_snapshot = stats_fn.realmstats_print_snapshot
 local realmstats_get_shift_threshold_percent = stats_fn.realmstats_get_shift_threshold_percent
 local realmstats_collect_shift_report = stats_fn.realmstats_collect_shift_report
-local realmstats_get_report_uptime_seconds = stats_fn.realmstats_get_report_uptime_seconds
 local realmstats_format_elapsed_since_uptime = stats_fn.realmstats_format_elapsed_since_uptime
 local realmstats_format_threshold_percent = stats_fn.realmstats_format_threshold_percent
 local realmstats_print_delta_report = stats_fn.realmstats_print_delta_report
-
-if type(ensure_realmstats_startup_runtime) ~= "function" then
-    ensure_realmstats_startup_runtime = function() end
-end
-if type(realmstats_reset_startup_runtime) ~= "function" then
-    realmstats_reset_startup_runtime = function(_announced) end
-end
-if type(realmstats_copy_snapshot) ~= "function" then
-    realmstats_copy_snapshot = function(snapshot)
-        return snapshot
-    end
-end
-if type(realmstats_print_snapshot) ~= "function" then
-    realmstats_print_snapshot = function(_snapshot, _opts) end
-end
-if type(realmstats_get_shift_threshold_percent) ~= "function" then
-    realmstats_get_shift_threshold_percent = function()
-        return REALMSTATS_SHIFT_THRESHOLD_DEFAULT_PERCENT
-    end
-end
-if type(realmstats_collect_shift_report) ~= "function" then
-    realmstats_collect_shift_report = function(_current, _previous, _threshold)
-        return 0, {}
-    end
-end
-if type(realmstats_get_report_uptime_seconds) ~= "function" then
-    realmstats_get_report_uptime_seconds = function()
-        return nil
-    end
-end
-if type(realmstats_format_elapsed_since_uptime) ~= "function" then
-    realmstats_format_elapsed_since_uptime = function(_previous_uptime_s, _current_uptime_s)
-        return nil
-    end
-end
-if type(realmstats_format_threshold_percent) ~= "function" then
-    realmstats_format_threshold_percent = function(value)
-        return tostring(value or REALMSTATS_SHIFT_THRESHOLD_DEFAULT_PERCENT) .. "%"
-    end
-end
-if type(realmstats_print_delta_report) ~= "function" then
-    realmstats_print_delta_report = function(_current, _previous, _opts)
-        return false
-    end
-end
 
 local function realmstats_maybe_emit_initial_report(csv_loaded)
     if not AutoBand.saved or AutoBand.saved.realmstats_enabled ~= true then
@@ -91,7 +39,7 @@ local function realmstats_maybe_emit_initial_report(csv_loaded)
 
     realmstats_print_snapshot(snapshot, { include_snapshot_row = false })
     AutoBand.realmstats_last_auto_snapshot = realmstats_copy_snapshot(snapshot)
-    AutoBand.realmstats_last_auto_report_uptime_s = realmstats_get_report_uptime_seconds()
+    AutoBand.realmstats_last_auto_report_uptime_s = AutoBand.get_uptime_seconds()
     return true
 end
 
@@ -155,7 +103,7 @@ local function realmstats_maybe_report_shift(csv_loaded, csv_changed)
 
     if type(AutoBand.realmstats_last_auto_snapshot) ~= "table" then
         AutoBand.realmstats_last_auto_snapshot = realmstats_copy_snapshot(snapshot)
-        AutoBand.realmstats_last_auto_report_uptime_s = realmstats_get_report_uptime_seconds()
+        AutoBand.realmstats_last_auto_report_uptime_s = AutoBand.get_uptime_seconds()
         return
     end
 
@@ -166,7 +114,7 @@ local function realmstats_maybe_report_shift(csv_loaded, csv_changed)
     local threshold = realmstats_get_shift_threshold_percent()
     local max_shift, triggered_shifts = realmstats_collect_shift_report(snapshot, AutoBand.realmstats_last_auto_snapshot, threshold)
     if max_shift > threshold then
-        local report_uptime_s = realmstats_get_report_uptime_seconds()
+        local report_uptime_s = AutoBand.get_uptime_seconds()
         local elapsed_text = realmstats_format_elapsed_since_uptime(
             AutoBand.realmstats_last_auto_report_uptime_s,
             report_uptime_s

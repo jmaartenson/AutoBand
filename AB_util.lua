@@ -23,14 +23,9 @@ function AB_util.debug(stuff)
     end
 end
 
--- Numbered chat channels are per-player slots since the RoR channel relaunch
--- (2026-10-29): a join takes the lowest free slot from 3, so LFG can be /3 for one
--- player and /5 for another. Never hardcode a slot, Region included; look the
--- channel up by lowercase name in GetChatChannelNames() (keyed by
--- ChatLogFilters.CHANNEL_<n>) and send to "/" .. number. The table is cached only
--- while AB_util._chat_channels_event_registered is set by the CHANNEL_NAMES_UPDATED
--- subscription (AutoBand.RefreshChatChannelEventSubscription) and the list is not
--- empty; otherwise every lookup re-reads the client list.
+-- Channel numbers belong to each player. Resolve Region and LFG by name
+-- in GetChatChannelNames(). Cache nonempty results only while subscribed
+-- to CHANNEL_NAMES_UPDATED. A queued send checks its channel again.
 AB_util.REGION_CHANNEL_KEY = "region"
 AB_util.LFG_CHANNEL_KEY = "lfg"
 local ab_chat_channels = {}
@@ -116,6 +111,14 @@ end
 
 -- Safely resolve a zone name for a given id, with allowlist + sanitization.
 -- Returns a plain Lua string suitable for concatenation in chat commands.
+function AB_util.zone_id_less(a, b)
+    local left, right = tonumber(a), tonumber(b)
+    if left and right then return left < right end
+    if left then return true end
+    if right then return false end
+    return tostring(a) < tostring(b)
+end
+
 function AB_util.get_zone_name_sanitized(zid)
     if not zid or zid == 0 then
         return "Offline"
@@ -163,15 +166,7 @@ function AB_util.get_advert_zone_name_sanitized(zid)
     end
 
     local ordered_ids = { zid, paired_zid }
-    table.sort(ordered_ids, function(a, b)
-        local na, nb = tonumber(a), tonumber(b)
-        if na and nb then
-            return na < nb
-        end
-        if na then return true end
-        if nb then return false end
-        return tostring(a) < tostring(b)
-    end)
+    table.sort(ordered_ids, AB_util.zone_id_less)
 
     local parts = {}
     local seen = {}

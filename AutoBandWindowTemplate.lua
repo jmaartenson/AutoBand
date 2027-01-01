@@ -1,6 +1,4 @@
--- AutoBand Templates tab: templates and the four-group layout, Warband Role
--- Composition (the cap values), Placement and Organize (with the icon options),
--- with the original Save / Delete / Apply footer.
+-- The sidebar and both native layouts share the same grid and edit state.
 AutoBandWindowTemplate = {}
 
 AutoBandWindowTemplate.name = "AutoBandWindowTemplateTab"
@@ -18,23 +16,28 @@ AutoBandWindowTemplate.group_checkbox = {}
 AutoBandWindowTemplate.modified = false
 AutoBandWindowTemplate.combo_items = {}
 AutoBandWindowTemplate.role_limit_warning_text = nil
-AutoBandWindowTemplate.role_limit_warning_flags = { tank = false, healer = false, dps = false }
 
 local C = AutoBandWindowCommon
 local P = AutoBandWindowTemplate.name
 local refreshing = false
-local career_slots = {}
+-- Keep the role independent of the displayed text, icon and career toggle.
+local slots = {}
 local careers_enabled = false
+local role_names = { tank = "Tank", healer = "Heal", dps = "DPS", mdps = "mDPS", rdps = "rDPS" }
 
-local function slot_role(label)
-    local slot = career_slots[label]
-    return slot and slot.role or tostring(LabelGetText(label))
+local function slot_role(label, keep_disabled)
+    local slot = slots[label]
+    if not slot then return AB_const.LABEL_EMPTY end
+    if (careers_enabled or keep_disabled) and slot.careerLine then
+        return AB_careers.reservation_role(slot.careerLine, slot.role, AutoBand.saved)
+    end
+    return slot.role
 end
 
 local function refresh_career_hint()
-    local hint = "Click a slot to cycle roles. Right-click to cycle back."
+    local hint = "Click to cycle roles. Right-click to go back."
     if careers_enabled then
-        hint = "Left-click for a role or right-click for a specific career."
+        hint = "Left-click for a role. Right-click for a career."
     end
     C.label(P .. "CareerHint", hint, C.DIM)
 end
@@ -54,85 +57,6 @@ AutoBandWindowTemplate.algo_modes = {
     { mode = AB_const.MODE_SPREAD, label = "Spread" },
     { mode = AB_const.MODE_AGGREGATE, label = "Aggregate" },
 }
-
-local TEMPLATE_LABEL_NORMAL = C.DIM   -- header status: small, dim
-local TEMPLATE_LABEL_WARNING = C.WARN -- amber while the layout goes over a cap
-
-local function template_get_tooltip_window_name()
-    if SystemData and SystemData.ActiveWindow and SystemData.ActiveWindow.name then
-        return SystemData.ActiveWindow.name
-    end
-    if SystemData and SystemData.MouseOverWindow and SystemData.MouseOverWindow.name then
-        return SystemData.MouseOverWindow.name
-    end
-    return nil
-end
-
-local function template_get_tooltip_font_linespacing()
-    if type(WindowUtils) == "table" and tonumber(WindowUtils.FONT_DEFAULT_TEXT_LINESPACING) ~= nil then
-        return tonumber(WindowUtils.FONT_DEFAULT_TEXT_LINESPACING)
-    end
-    return 20
-end
-
-local function template_apply_small_tooltip_font()
-    if type(LabelSetFont) ~= "function" then
-        return
-    end
-    local linespacing = template_get_tooltip_font_linespacing()
-    LabelSetFont("DefaultTooltipRow1Col1Text", "font_clear_small", linespacing)
-    LabelSetFont("DefaultTooltipRow1Col2Text", "font_clear_small", linespacing)
-    LabelSetFont("DefaultTooltipRow1Col3Text", "font_clear_small", linespacing)
-end
-
-local function template_restore_tooltip_font()
-    if type(LabelSetFont) ~= "function" then
-        return
-    end
-    local linespacing = template_get_tooltip_font_linespacing()
-    LabelSetFont("DefaultTooltipRow1Col1Text", "font_default_text", linespacing)
-    LabelSetFont("DefaultTooltipRow1Col2Text", "font_default_text", linespacing)
-    LabelSetFont("DefaultTooltipRow1Col3Text", "font_default_text", linespacing)
-end
-
-local function template_show_text_tooltip(tooltip_text)
-    if type(Tooltips) ~= "table" or type(Tooltips.CreateTextOnlyTooltip) ~= "function" then
-        return
-    end
-    local window_name = template_get_tooltip_window_name()
-    if not window_name or window_name == "" then
-        return
-    end
-    local tooltip_value = tooltip_text
-    if type(tooltip_value) == "string" then
-        tooltip_value = towstring(tooltip_value)
-    end
-    if type(Tooltips.SetTooltipText) == "function" then
-        Tooltips.CreateTextOnlyTooltip(window_name)
-        template_apply_small_tooltip_font()
-        Tooltips.SetTooltipText(1, 1, tooltip_value)
-        if type(Tooltips.Finalize) == "function" then
-            Tooltips.Finalize()
-        end
-    else
-        Tooltips.CreateTextOnlyTooltip(window_name, tooltip_value)
-    end
-    if type(Tooltips.AnchorTooltip) == "function" then
-        Tooltips.AnchorTooltip(Tooltips.ANCHOR_WINDOW_TOP)
-    end
-end
-
-local function template_hide_text_tooltip()
-    if type(Tooltips) ~= "table" or type(Tooltips.DestroyTooltip) ~= "function" then
-        return
-    end
-    local window_name = template_get_tooltip_window_name()
-    if not window_name or window_name == "" then
-        return
-    end
-    template_restore_tooltip_font()
-    Tooltips.DestroyTooltip(window_name)
-end
 
 local template_control_tooltips = {
     CareerCheckBox = "Mix roles and specific careers in the same group.",
@@ -182,18 +106,6 @@ local CAP_ALIASES = {
     DpsLabel = "Dps", DpsValueLabel = "Dps", ButtonPlusDps = "Dps", ButtonMinusDps = "Dps",
 }
 
-local function template_get_control_name_from_active_window()
-    local window_name = template_get_tooltip_window_name()
-    if type(window_name) ~= "string" or window_name == "" then
-        return nil
-    end
-    local prefix = AutoBandWindowTemplate.name
-    if string.sub(window_name, 1, string.len(prefix)) ~= prefix then
-        return nil
-    end
-    return string.sub(window_name, string.len(prefix) + 1)
-end
-
 local function template_delete_button_tooltip_text()
     local selected = AutoBandWindowTemplate.selected_combobox()
     if AutoBandWindowTemplate.is_special_template(selected) then
@@ -228,13 +140,7 @@ function ACTIONS.OrgSelectedButton()
     if AutoBandWindowTemplate.is_special_template(selected) or templates[selected] == nil then
         return false, "Select a saved template."
     end
-    if not warband_enabled() then
-        return false, "Warband features are off."
-    end
-    if not (AutoBand.is_wb_leader() == true or AutoBand.is_assistant() == true or AutoBand.debugon == true) then
-        return false, "Leader or assistant only."
-    end
-    return true
+    return ACTIONS.OrgButton()
 end
 -- Organize WB: same gate as the Tools button and /ab org (Warband features,
 -- leader or assistant).
@@ -284,7 +190,7 @@ end
 local function template_show_control_tooltip(control_name)
     local text = template_tooltip_text_for_control(control_name)
     if type(text) == "string" and text ~= "" then
-        template_show_text_tooltip(text)
+        C.show_tooltip(text)
     end
 end
 
@@ -297,70 +203,31 @@ local function template_count_current_layout_roles()
             for pid = 1, AB_const.GROUP_SIZE do
                 local labelname = role_group[pid]
                 local role = labelname and slot_role(labelname) or nil
-                if role == AB_const.TANK then
-                    counts.tank = counts.tank + 1
-                elseif role == AB_const.HEALER then
-                    counts.healer = counts.healer + 1
-                elseif role == AB_const.MDPS then
-                    counts.mdps = counts.mdps + 1
-                    counts.dps = counts.dps + 1
-                elseif role == AB_const.RDPS then
-                    counts.rdps = counts.rdps + 1
-                    counts.dps = counts.dps + 1
-                end
+                if counts[role] then counts[role] = counts[role] + 1 end
             end
         end
     end
+    counts.dps = counts.dps + counts.mdps + counts.rdps
     return counts
 end
 
-local function template_build_role_limit_warning()
+local function template_build_role_limit_warning(counts)
     local saved = AutoBand.saved or {}
-    local counts = template_count_current_layout_roles()
-    local warning_flags = { tank = false, healer = false, dps = false }
-    local issue_lines = {}
-
-    local max_tanks = tonumber(saved.max_tanks) or 0
-    local max_healers = tonumber(saved.max_healers) or 0
-    local max_dps = tonumber(saved.max_dps) or 0
-
-    if counts.tank > max_tanks then
-        warning_flags.tank = true
-        issue_lines[#issue_lines + 1] = string.format("Tanks %d/%d", counts.tank, max_tanks)
+    local issues = {}
+    local function limit(label, count, cap)
+        cap = tonumber(cap) or 0
+        if count > cap then issues[#issues + 1] = string.format("%s %d/%d", label, count, cap) end
     end
-    if counts.healer > max_healers then
-        warning_flags.healer = true
-        issue_lines[#issue_lines + 1] = string.format("Healers %d/%d", counts.healer, max_healers)
+    limit("Tanks", counts.tank, saved.max_tanks)
+    limit("Healers", counts.healer, saved.max_healers)
+    limit("DPS", counts.dps, saved.max_dps)
+    if saved.dps_weighting_enabled then
+        limit("mDPS", counts.mdps, saved.max_mdps)
+        limit("rDPS", counts.rdps, saved.max_rdps)
     end
-    if counts.dps > max_dps then
-        warning_flags.dps = true
-        issue_lines[#issue_lines + 1] = string.format("DPS %d/%d", counts.dps, max_dps)
+    if #issues > 0 then
+        return "Layout exceeds the caps (layout/cap):\n" .. table.concat(issues, "\n")
     end
-
-    if saved.dps_weighting_enabled == true then
-        local max_mdps = tonumber(saved.max_mdps) or 0
-        local max_rdps = tonumber(saved.max_rdps) or 0
-        if counts.mdps > max_mdps then
-            warning_flags.dps = true
-            issue_lines[#issue_lines + 1] = string.format("mDPS %d/%d", counts.mdps, max_mdps)
-        end
-        if counts.rdps > max_rdps then
-            warning_flags.dps = true
-            issue_lines[#issue_lines + 1] = string.format("rDPS %d/%d", counts.rdps, max_rdps)
-        end
-    end
-
-    if #issue_lines == 0 then
-        return nil, warning_flags
-    end
-
-    local lines = {
-        "Layout exceeds the caps (layout/cap):",
-    }
-    for i = 1, #issue_lines do
-        lines[#lines + 1] = issue_lines[i]
-    end
-    return table.concat(lines, "\n"), warning_flags
 end
 
 function AutoBandWindowTemplate.RefreshRightClickTemplateMenuState()
@@ -430,7 +297,7 @@ function AutoBandWindowTemplate.Initialize()
     end
 
     AutoBandWindowTemplate.refresh_gui()
-    -- Restore the remembered template selection instead of always snapping back to <Automatic>.
+    -- Restore the saved selection, falling back to Automatic.
     local initial_selection = AB_const.EMPTY_TEMPLATE
     if AutoBand and type(AutoBand.restore_saved_template_selection) == "function" then
         initial_selection = AutoBand.restore_saved_template_selection()
@@ -448,13 +315,29 @@ function AutoBandWindowTemplate.Show()
     if AutoBand and AutoBand.template_settings_dirty == true then
         AutoBandWindowTemplate.modified = true
     end
-    AutoBandWindowTemplate.Refresh({ distance_changed = true })
+    AutoBandWindowTemplate.Refresh()
     WindowSetShowing(AutoBandWindowTemplate.name, true)
+end
+
+local grid_modified = false
+
+function AutoBandWindowTemplate.HasDraft()
+    return grid_modified or (AutoBandWindowTemplateSave and AutoBandWindowTemplateSave.callback ~= nil)
+end
+
+function AutoBandWindowTemplate.CloseDialogs()
+    if AutoBandWindowTemplateSave and AutoBandWindowTemplateSave.callback then
+        AutoBandWindowTemplateSave.Hide()
+    end
+    if AutoBandWindowTemplateDeleteConfirm and AutoBandWindowTemplateDeleteConfirm.callback then
+        AutoBandWindowTemplateDeleteConfirm.Hide()
+    end
 end
 
 function AutoBandWindowTemplate.mark_modified(opts)
     opts = opts or {}
     AutoBandWindowTemplate.modified = true
+    if opts.enable_apply then grid_modified = true end
     if type(ButtonSetDisabledFlag) == "function" then
         ButtonSetDisabledFlag(AutoBandWindowTemplate.savebutton_name, false)
         if opts.enable_apply then
@@ -488,6 +371,8 @@ end
 
 -- Load and remember a template selection: restore its saved settings, then show its layout.
 function AutoBandWindowTemplate.load_template(name, display_only)
+    AutoBandWindowTemplate.CloseDialogs()
+    grid_modified = false
     AB_util.debug("Loading: " .. name)
     if AutoBand and not display_only then
         if type(AutoBand.remember_active_template_selection) == "function" then
@@ -497,7 +382,6 @@ function AutoBandWindowTemplate.load_template(name, display_only)
         end
     end
 
-    -- check if it's the default
     ButtonSetPressedFlag(AutoBandWindowTemplate.defaultcheckbox_name, name == AutoBand.saved.default_template)
 
     local temp = nil
@@ -545,9 +429,9 @@ function AutoBandWindowTemplate.load_template(name, display_only)
     ButtonSetDisabledFlag(AutoBandWindowTemplate.savebutton_name, true)
     AutoBandWindowTemplate.refresh_role_limits()
     AutoBandWindowTemplate.RefreshActionButtons()
-    refresh_placement({ distance_changed = true })
+    refresh_placement()
     if type(AutoBandWindow) == "table" and type(AutoBandWindow.RefreshVisiblePage) == "function" then
-        AutoBandWindow.RefreshVisiblePage({ prefix_text_changed = true, distance_changed = true })
+        AutoBandWindow.RefreshVisiblePage()
     end
 end
 
@@ -581,19 +465,17 @@ function AutoBandWindowTemplate.OnSaveTemplate()
         return
     end
 
-    if not checked_layout() then return end
+    local layout = checked_layout(true)
+    if not layout then return end
+    local selected = AutoBandWindowTemplate.selected_combobox()
+    local snapshot = AutoBand.build_template_snapshot(layout)
+    snapshot.settings.enforce_careers = careers_enabled
     WindowSetShowing(AutoBandWindowTemplate.name .. "Mask", true)
 
     AutoBandWindowTemplateSave.ShowModal(
-        -- this get called back if the user pressed OK and typed something
         function(name)
-            -- Saving with enforcement off keeps the choices for later editing.
-            -- Apply and the organizer only receive careers when enabled.
-            local layout = checked_layout(true)
-            if not layout then return end
+            -- Save the grid and settings from the moment the dialog opened.
             if name == AutoBand.template_active_key then AutoBand.cancel_career_commands() end
-            local snapshot = AutoBand.build_template_snapshot(layout)
-            snapshot.settings.enforce_careers = careers_enabled
             AutoBand.saved.templates[name] = snapshot
             -- reset checkboxes
             for gid = 1, AB_const.MAX_WB_GROUPS do
@@ -606,7 +488,8 @@ function AutoBandWindowTemplate.OnSaveTemplate()
             -- refresh
             AutoBandWindowTemplate.refresh_gui()
             AutoBandWindowTemplate.set_combobox_item(name)
-        end
+        end,
+        AutoBandWindowTemplate.is_special_template(selected) and "" or selected
     )
 end
 
@@ -618,8 +501,7 @@ function AutoBandWindowTemplate.OnDeleteTemplate()
 
     local sel = AutoBandWindowTemplate.selected_combobox()
     if (AutoBandWindowTemplate.is_special_template(sel)) then
-        -- we will refresh if it's <warband> or reset if it's <automatic>, in any case just reload them
-        -- The total can be 8/8/8 while the saved split is still 8/0.
+        -- Check both DPS caps. An 8/8/8 total also permits an 8/0 split.
         if not (AutoBand.saved.max_tanks == AB_const.DEFAULT_MAX_TANKS and
                 AutoBand.saved.max_healers == AB_const.DEFAULT_MAX_HEALERS and
                 AutoBand.saved.max_dps == AB_const.DEFAULT_MAX_DPS and
@@ -732,17 +614,17 @@ end
 
 function AutoBandWindowTemplate.OnRoleLimitsMouseOver()
     if AutoBandWindowTemplate.role_limit_warning_text and AutoBandWindowTemplate.role_limit_warning_text ~= "" then
-        template_show_text_tooltip(AutoBandWindowTemplate.role_limit_warning_text)
+        C.show_tooltip(AutoBandWindowTemplate.role_limit_warning_text)
         return
     end
-    local text = template_role_limit_tooltips[template_get_control_name_from_active_window()]
+    local text = template_role_limit_tooltips[C.control(P)]
     if type(text) == "string" and text ~= "" then
-        template_show_text_tooltip(text)
+        C.show_tooltip(text)
     end
 end
 
 function AutoBandWindowTemplate.OnControlMouseOver()
-    local control = template_get_control_name_from_active_window()
+    local control = C.control(P)
     if control == "RolesLabel" then
         AutoBandWindowTemplate.OnRoleLimitsMouseOver()
         return
@@ -751,42 +633,45 @@ function AutoBandWindowTemplate.OnControlMouseOver()
 end
 
 function AutoBandWindowTemplate.OnControlMouseOverEnd()
-    template_hide_text_tooltip()
+    C.hide_tooltip()
 end
 
 function AutoBandWindowTemplate.OnRoleSlotMouseOver()
-    local slot = career_slots[template_get_tooltip_window_name()]
-    if careers_enabled and slot then
-        template_show_text_tooltip(AB_careers.name(slot.careerLine) .. " (" .. slot.role .. "). Right-click to change.")
+    local label = C.active_window()
+    local slot = slots[label]
+    if careers_enabled and slot and slot.careerLine then
+        C.show_tooltip(AB_careers.name(slot.careerLine) .. " (" .. role_names[slot_role(label)] .. "). Right-click to change.")
+    elseif slot and slot.role == AB_const.DPS then
+        C.show_tooltip("Any melee or ranged DPS.")
     elseif careers_enabled then
-        template_show_text_tooltip("Click to change role. Right-click to pick a career.")
+        C.show_tooltip("Click to change role. Right-click to pick a career.")
     else
-        template_show_text_tooltip("Click to change the role.")
+        C.show_tooltip("Click to change the role.")
     end
 end
 
 function AutoBandWindowTemplate.OnRoleSlotMouseOverEnd()
-    template_hide_text_tooltip()
+    C.hide_tooltip()
 end
 
 function AutoBandWindowTemplate.OnGroupCheckBoxMouseOver()
-    template_show_text_tooltip("Include this group.")
+    C.show_tooltip("Include this group.")
 end
 
 function AutoBandWindowTemplate.OnGroupCheckBoxMouseOverEnd()
-    template_hide_text_tooltip()
+    C.hide_tooltip()
 end
 
 -- Grid captions ("Group 1".."Group 4", runtime windows ...ElemCaption<N>).
 function AutoBandWindowTemplate.OnGroupCaptionMouseOver()
-    local control = template_get_control_name_from_active_window() or ""
+    local control = C.control(P) or ""
     local gid = string.match(control, "^ElemCaption(%d+)$")
     if gid then
-        template_show_text_tooltip("Roles for group " .. gid .. ".")
+        C.show_tooltip("Roles for group " .. gid .. ".")
     end
 end
 
--- create a template from labels
+-- Copy only the checked groups. The grid keeps disabled career choices for editing.
 function AutoBandWindowTemplate.get_template_from_labels(keep_disabled)
     local temp = {}
     for gid = 1, AB_const.MAX_WB_GROUPS do
@@ -795,10 +680,10 @@ function AutoBandWindowTemplate.get_template_from_labels(keep_disabled)
         if (ButtonGetPressedFlag(AutoBandWindowTemplate.group_checkbox[gid])) then
             for pid = 1, AB_const.GROUP_SIZE do
                 local label = AutoBandWindowTemplate.group_roles[gid][pid]
-                local role = slot_role(label)
-                if role ~= AB_const.LABEL_EMPTY then
-                    local career = (careers_enabled or keep_disabled) and career_slots[label]
-                    temp[gid][pid] = { role = role, careerLine = career and career.careerLine or nil }
+                local slot = slots[label]
+                if slot then
+                    local career = (careers_enabled or keep_disabled) and slot.careerLine or nil
+                    temp[gid][pid] = { role = slot_role(label, keep_disabled), careerLine = career }
                 end
             end
         end
@@ -807,16 +692,48 @@ function AutoBandWindowTemplate.get_template_from_labels(keep_disabled)
 end
 
 
--- sets role label name and color
-function AutoBandWindowTemplate.set_role_label(labelname, role, career)
-    career_slots[labelname] = nil
-    if career and AB_careers.supports_role(career, role) then
-        career_slots[labelname] = { role = role, careerLine = career }
+-- Career textures are 32px, the role emblems are 64px. The scoreboard's
+-- melee swords and ranged arrow use the same centered crop as Enemy.
+local dps_marks = { mdps = 106, rdps = 157 }
+local function show_icon(name, id, size)
+    if id and type(GetIconData) == "function" then
+        local texture, x, y = GetIconData(id)
+        if texture then
+            DynamicImageSetTextureDimensions(name, size, size)
+            DynamicImageSetTexture(name, texture, x, y)
+            WindowSetShowing(name, true)
+            return
+        end
     end
-    local text = careers_enabled and career_slots[labelname] and AB_careers.short_name(career) or role
-    LabelSetText(labelname, towstring(text))
+    WindowSetShowing(name, false)
+end
+
+local function draw_slot(name, slot)
+    local role = slot_role(name)
+    if slot then slot.role = role end
+    local id = careers_enabled and slot and slot.careerLine or nil
     local color = AB_const.LABEL_ROLE_COLORS[role]
-    LabelSetTextColor(labelname, color[1], color[2], color[3])
+    WindowSetShowing(name.."Empty", not slot)
+    WindowSetShowing(name.."Fill", id ~= nil)
+    if id then WindowSetTintColor(name.."Fill", unpack(color)) end
+    local tag = id and AB_const.CAREERLINE_ICON_MAP[id] or AB_const.ICONS[role]
+    show_icon(name.."Icon", tag and tonumber(tag:match("%d+")), id and 32 or 64)
+    local alternate = id and AB_careers.is_off_spec(id, role)
+    show_icon(name.."Dps", alternate and dps_marks[role], 22)
+    local text = id and AB_careers.abbreviation(id) or role_names[role]
+    LabelSetText(name.."Text", towstring(text or ""))
+    if color then LabelSetTextColor(name.."Text", unpack(color)) end
+end
+
+function AutoBandWindowTemplate.set_role_label(name, role, career)
+    if not slots[name] and not role_names[role] then return end
+    local slot
+    if role_names[role] then
+        slot = { role = role }
+        if career and AB_careers.supports_role(career, role) then slot.careerLine = career end
+    end
+    slots[name] = slot
+    draw_slot(name, slot)
 end
 
 -- return selected text
@@ -916,8 +833,8 @@ function AutoBandWindowTemplate.OnCareerCheckBox()
     careers_enabled = ButtonGetPressedFlag(P .. "CareerCheckBox") == true
     if not careers_enabled then AutoBand.cancel_career_commands() end
     AutoBand.career_enforcement_paused = not careers_enabled
-    for label, slot in pairs(career_slots) do
-        LabelSetText(label, towstring(careers_enabled and AB_careers.short_name(slot.careerLine) or slot.role))
+    for label, slot in pairs(slots) do
+        if slot.careerLine then draw_slot(label, slot) end
     end
     refresh_career_hint()
     AutoBandWindowTemplate.mark_modified({ enable_apply = true })
@@ -936,26 +853,44 @@ function AutoBandWindowTemplate.role_label_right_clicked()
     local role = slot_role(label)
     local menu = EA_Window_ContextMenu
     local menu_id = menu.CONTEXT_MENU_1
+    local current = slots[label]
+    local any_dps = role == AB_const.DPS
     local choices = {}
+    local function add(id, spec, alternate)
+        local text = AB_careers.abbreviation(id)
+        if alternate then text = text .. " (" .. role_names[spec] .. ")" end
+        choices[#choices+1] = {id=id, role=spec, text=text}
+    end
     for id, faction in pairs(AB_const.CAREERLINE_FACTIONMAP) do
-        if faction == AutoBand.faction and (role == AB_const.LABEL_EMPTY or AB_careers.supports_role(id, role)) then
-            choices[#choices + 1] = id
+        if faction == AutoBand.faction then
+            local base = AB_const.CAREERLINE_MAP[id]
+            local alt = AB_const.CAREERLINE_MAP[AB_wb.get_alt_spec_transformed_career(id)]
+            local both = role == AB_const.LABEL_EMPTY or (current and current.careerLine == id)
+            local show_base = both or role == base
+            if show_base or (any_dps and dps_marks[base])
+                or (AB_careers.is_weighted_caster(id) and role == AB_const.MDPS) then
+                add(id, AB_careers.reservation_role(id, base, AutoBand.saved))
+            end
+            if alt and alt ~= base and (show_base or any_dps or role == alt) then
+                add(id, alt, true)
+            end
         end
     end
-    table.sort(choices, function(a, b) return AB_careers.name(a) < AB_careers.name(b) end)
-    local function choose(id)
-        if not careers_enabled then return end
-        local chosen_role = role == AB_const.LABEL_EMPTY and id and AB_const.CAREERLINE_MAP[id] or role
-        AutoBandWindowTemplate.set_role_label(label, chosen_role, id)
+    table.sort(choices, function(a, b) return a.text < b.text end)
+    local function choose(choice)
+        if not careers_enabled or slots[label] ~= current then return end
+        AutoBandWindowTemplate.set_role_label(label, choice and choice.role or role, choice and choice.id)
         AutoBandWindowTemplate.mark_modified({ enable_apply = true })
         AutoBandWindowTemplate.refresh_role_limits()
     end
-    template_hide_text_tooltip()
+    C.hide_tooltip()
     menu.CreateContextMenu(label, menu_id, L"Career slot")
     menu.AddMenuItem(L"Any career", function() choose(nil) end, false, true, menu_id)
-    for _, id in ipairs(choices) do
-        local career = id
-        menu.AddMenuItem(towstring(AB_careers.name(career)), function() choose(career) end, false, true, menu_id)
+    for _, option in ipairs(choices) do
+        local choice = option
+        local icon = AB_const.CAREERLINE_ICON_MAP[choice.id]
+        local text = icon and icon .. " " .. choice.text or choice.text
+        menu.AddMenuItem(towstring(text), function() choose(choice) end, false, true, menu_id)
     end
     menu.Finalize(menu_id)
 end
@@ -995,8 +930,11 @@ function AutoBandWindowTemplate.create_role_labels()
         WindowRegisterCoreEventHandler(capname, "OnMouseOverEnd", "AutoBandWindowTemplate.OnRoleSlotMouseOverEnd")
         for pid = 1, AB_const.GROUP_SIZE do
             local yoff = g.first_row_y + (pid - 1) * g.row
-            local labelname = AutoBandWindowTemplate.create_element_tl_tl("AutoBandWindowTemplateGroupCaption", "Role" .. gid .. pid, AutoBandWindowTemplate.name, xoff, yoff, g.slot_w, g.slot_h)
-            AutoBandWindowTemplate.set_role_label(labelname, AB_const.LABEL_EMPTY)
+            local labelname = AutoBandWindowTemplate.create_element_tl_tl("AutoBandTemplateSlot", "Role" .. gid .. pid, AutoBandWindowTemplate.name, xoff, yoff, g.slot_w, g.slot_h)
+            LabelSetText(labelname.."Empty", towstring(AB_const.LABEL_EMPTY))
+            C.color(labelname.."Empty", AB_const.LABEL_ROLE_COLORS[AB_const.LABEL_EMPTY])
+            -- WAR-64 can show inherited artwork on creation. Empty cells skip later redraws.
+            draw_slot(labelname, nil)
             WindowRegisterCoreEventHandler(labelname, "OnLButtonUp", "AutoBandWindowTemplate.role_label_left_clicked")
             WindowRegisterCoreEventHandler(labelname, "OnRButtonUp", "AutoBandWindowTemplate.role_label_right_clicked")
             WindowRegisterCoreEventHandler(labelname, "OnMouseOver", "AutoBandWindowTemplate.OnRoleSlotMouseOver")
@@ -1016,14 +954,11 @@ end
 
 -- Composition line: roles in the shown layout against the current caps.
 function AutoBandWindowTemplate.refresh_role_limits()
-    local warning_text, warning_flags = template_build_role_limit_warning()
-    AutoBandWindowTemplate.role_limit_warning_text = warning_text
-    AutoBandWindowTemplate.role_limit_warning_flags = warning_flags or { tank = false, healer = false, dps = false }
     local counts = template_count_current_layout_roles()
-    -- same order as the Tanks / Healers / DPS captions below; detail in the tooltip
+    local warning = template_build_role_limit_warning(counts)
+    AutoBandWindowTemplate.role_limit_warning_text = warning
     local text = string.format("Layout: %d / %d / %d", counts.tank, counts.healer, counts.dps)
-    local any_warning = warning_text ~= nil and warning_text ~= ""
-    C.label(P .. "RolesLabel", text, any_warning and TEMPLATE_LABEL_WARNING or TEMPLATE_LABEL_NORMAL)
+    C.label(P .. "RolesLabel", text, warning and C.WARN or C.DIM)
 end
 
 -- Warband Role Composition: caps always total 24 (cmd_setroles) ----------------------
@@ -1048,7 +983,7 @@ local function cap_plus(field)
         return
     end
     caps[field] = caps[field] + 1
-    -- take the slot from DPS, then healers, then tanks (as before)
+    -- Take the extra slot from DPS, then healers, then tanks.
     for _, other in ipairs({ "dps", "healers", "tanks" }) do
         if other ~= field and caps[other] > 0 then
             caps[other] = caps[other] - 1
@@ -1092,13 +1027,14 @@ end
 local LABEL_TARGETS = { MapIconLabel = "MapIcon", LeftClickOrganizeLabel = "LeftClickOrganize" }
 
 function AutoBandWindowTemplate.OnLabelClick()
-    local base = LABEL_TARGETS[template_get_control_name_from_active_window() or ""]
+    local base = LABEL_TARGETS[C.control(P) or ""]
     if base then
         C.label_toggle(P .. base .. "CheckBox", AutoBandWindowTemplate["On" .. base .. "CheckBox"])
     end
 end
 
 -- Placement settings ---------------------------------------------------------------------
+local loaded_distance
 refresh_placement = function(opts)
     C.check(P .. "LeftClickOrganizeCheckBox", AutoBand.saved.left_click_organize == true)
     refreshing = true
@@ -1123,8 +1059,10 @@ refresh_placement = function(opts)
     C.color(P .. "FocusLabel", rgb)
     refreshing = false
     C.check(P .. "GuildGroupingCheckBox", AutoBand.saved.guild_grouping_enabled == true)
-    if opts and opts.distance_changed then
-        C.set_edit(P .. "DistanceEditBox", tostring(AutoBand.saved.range_sort_distance_threshold or AB_const.DEFAULT_RANGE_SORT_DISTANCE_THRESHOLD))
+    local distance = AutoBand.saved.range_sort_distance_threshold or AB_const.DEFAULT_RANGE_SORT_DISTANCE_THRESHOLD
+    if (opts and opts.distance_changed) or loaded_distance ~= distance then
+        loaded_distance = distance
+        C.set_edit(P .. "DistanceEditBox", tostring(distance))
     end
 end
 
@@ -1165,8 +1103,7 @@ function AutoBandWindowTemplate.OnClickGuildGroupingLabel()
     C.label_toggle(P .. "GuildGroupingCheckBox", AutoBandWindowTemplate.OnGuildGroupingCheckBox)
 end
 
--- Distance split: any finite whole number >= 0 (no new maximum); invalid input stays
--- in the box for correction.
+-- Accept nonnegative whole numbers. Keep invalid text available for correction.
 function AutoBandWindowTemplate.OnDistanceApply()
     local value = C.parse_whole(C.edit_text(P .. "DistanceEditBox"))
     if value == nil then
@@ -1188,6 +1125,11 @@ function AutoBandWindowTemplate.RefreshPlacement(opts)
 end
 
 function AutoBandWindowTemplate.Refresh(opts)
+    if careers_enabled then
+        for label, slot in pairs(slots) do
+            if slot.role ~= slot_role(label) then draw_slot(label, slot) end
+        end
+    end
     refresh_career_hint()
     opts = opts or {}
     C.check(AutoBandWindowTemplate.defaultcheckbox_name, AutoBandWindowTemplate.selected_combobox() == AutoBand.saved.default_template)

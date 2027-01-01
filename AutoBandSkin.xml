@@ -24,7 +24,7 @@
         <Texture name="AutoBandRecruitMoonrise" file="ab_recruit_moonrise.tga" />
     </Assets>
     <Windows>
-        <!-- The panel paints behind its siblings. All page controls keep their original names. -->
+        <!-- The panel sits behind its sibling controls. -->
         <Window name="AutoBandPanel" layer="background" handleinput="false">
             <Windows>
                 <FullResizeImage name="$parentField" alpha="0.22" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">

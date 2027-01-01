@@ -2,226 +2,96 @@
 
 AB_template = {}
 
--- Helper function to pick a player for a slot
-function AB_template.pick_player_for_slot(bin, target_gid, current_target_group_players_list, wb_dist_so_far, required_career, in_place)
+-- Filter in the same order as the placement rules. Only ties reach the
+-- next criterion. Keep the per-stage counts for verbose organizer output.
+local function keep_lowest(candidates, field, stage, role, gid)
+    local minimum = candidates[1][field]
+    local before, kept = #candidates, 0
+    for i = 1, before do
+        local candidate = candidates[i]
+        local score = candidate[field]
+        if score < minimum then minimum, kept = score, 0 end
+        if score == minimum then
+            kept = kept + 1
+            candidates[kept] = candidate
+        end
+    end
+    for i = before, kept + 1, -1 do candidates[i] = nil end
+    if AutoBand.live_org_verbose and kept < before then
+        AB_util.print(string.format("Diversity (%s) pruned %d->%d for %s in G%d", stage, before, kept, tostring(role), gid))
+    end
+end
+
+-- Count each placed player once per slot, not once for every candidate.
+local function placement_counts(role, group, groups)
+    local global, same, other = {}, {}, {}
+    for _, row in ipairs(groups or {}) do
+        for _, p in ipairs(row) do
+            if p.role == role then
+                local id = p.career or 0
+                global[id] = (global[id] or 0) + 1
+            end
+        end
+    end
+    for _, p in ipairs(group or {}) do
+        if p.role == role then
+            local id = p.career or 0
+            same[id] = (same[id] or 0) + 1
+        else
+            local id = p.career or p.careerLine or 0
+            other[id] = (other[id] or 0) + 1
+        end
+    end
+    return global, same, other
+end
+
+local function prefer_candidate(a, b, first_group)
+    if a.is_leader ~= b.is_leader then return a.is_leader == first_group end
+    if a.level_range_score ~= b.level_range_score then return a.level_range_score > b.level_range_score end
+    if a.in_original_group ~= b.in_original_group then return a.in_original_group end
+    if a.level_raw ~= b.level_raw then return a.level_raw > b.level_raw end
+    return a.bin_index_original > b.bin_index_original
+end
+
+function AB_template.pick_player_for_slot(bin, target_gid, group, groups, required_career, in_place)
     if not bin or #bin == 0 then
         if AutoBand.debugon then AB_util.debug("pick_player_for_slot: Bin is empty for G" .. target_gid) end
         return nil
     end
-
-    local role_of_this_bin = bin[1].role
-
-    local function count_career_globally(career)
-        local count = 0
-        if wb_dist_so_far then
-            for _, grp in ipairs(wb_dist_so_far) do
-                if grp then
-                    for _, placed in ipairs(grp) do
-                        if placed.role == role_of_this_bin and placed.career == career then
-                            count = count + 1
-                        end
-                    end
-                end
-            end
-        end
-        return count
-    end
-
-    local function count_career_in_group(career)
-        local count = 0
-        if current_target_group_players_list then
-            for _, p in ipairs(current_target_group_players_list) do
-                if p.role == role_of_this_bin and p.career == career then
-                    count = count + 1
-                end
-            end
-        end
-        return count
-    end
-
-    local function count_healer_base_cross_role_in_group(career)
-        local count = 0
-        if not career or not AB_util.is_healer_base_career(career) then
-            return 0
-        end
-        if current_target_group_players_list then
-            for _, p in ipairs(current_target_group_players_list) do
-                local p_career = p and (p.career or p.careerLine) or nil
-                if p_career == career and p.role ~= role_of_this_bin then
-                    count = count + 1
-                end
-            end
-        end
-        return count
-    end
-
+    local role = bin[1].role
+    local global, same, other
+    local leader = AutoBand.organizer_leader_name and tostring(AutoBand.organizer_leader_name)
     local candidates = {}
-    local live_names = {}
-    if current_target_group_players_list then
-        for _, lp in ipairs(current_target_group_players_list) do
-            if lp and lp.name then live_names[tostring(lp.name)] = true end
-        end
-    end
-    local leader_name_pref = AutoBand and AutoBand.organizer_leader_name and tostring(AutoBand.organizer_leader_name) or nil
     for i = #bin, 1, -1 do
-        local p_entry = bin[i]
-        if (not required_career or p_entry.career == required_career) and
-            (not in_place or p_entry.original_gid == target_gid) then
-            local nm = p_entry and p_entry.name and tostring(p_entry.name) or nil
-            table.insert(candidates, {
-                player_data = p_entry,
+        local p = bin[i]
+        if (not required_career or p.career == required_career) and (not in_place or p.original_gid == target_gid) then
+            -- Missing careers and empty in-place searches need no diversity scoring.
+            if not global then global, same, other = placement_counts(role, group, groups) end
+            local name = p.name and tostring(p.name)
+            local id = p.career or 0
+            candidates[#candidates + 1] = {
                 bin_index_original = i,
-                global_diversity_score = count_career_globally(p_entry.career),
-                intra_diversity_score = count_career_in_group(p_entry.career),
-                healer_base_cross_role_score = count_healer_base_cross_role_in_group(p_entry.career),
-                is_sticky_flag = (p_entry.original_gid == target_gid),
-                is_sticky_live = (nm ~= nil and live_names[nm] == true),
-                is_leader = (leader_name_pref ~= nil and nm == leader_name_pref) or false,
-                level_raw = p_entry.level or 0,
-                level_range_score = AB_util.get_level_range_score(p_entry.level or 0)
-            })
+                global_diversity_score = global[id] or 0,
+                intra_diversity_score = same[id] or 0,
+                healer_base_cross_role_score = AB_util.is_healer_base_career(id) and other[id] or 0,
+                in_original_group = p.original_gid == target_gid,
+                is_leader = leader ~= nil and name == leader,
+                level_raw = p.level or 0,
+                level_range_score = AB_util.get_level_range_score(p.level or 0)
+            }
         end
     end
-
     if #candidates == 0 then
-        if AutoBand.debugon then AB_util.debug("pick_player_for_slot: No candidates found for G" .. target_gid .. ", Role: " .. role_of_this_bin) end
+        if AutoBand.debugon then AB_util.debug("pick_player_for_slot: No candidates found for G" .. target_gid .. ", Role: " .. role) end
         return nil
     end
-
-    -- Stronger diversity planning: restrict to minimal intra- and global- diversity where possible
-    local min_intra = nil
-    local pre_count = #candidates
-    for i = 1, #candidates do
-        local v = candidates[i]
-        if v then
-            if min_intra == nil or v.intra_diversity_score < min_intra then
-                min_intra = v.intra_diversity_score
-            end
-        end
-    end
-    if min_intra ~= nil then
-        local filtered = {}
-        for i = 1, #candidates do
-            local v = candidates[i]
-            if v and v.intra_diversity_score == min_intra then table.insert(filtered, v) end
-        end
-        if #filtered > 0 then
-            if (AutoBand and AutoBand.live_org_verbose) and (#filtered < pre_count) then
-                AB_util.print(string.format("Diversity (intra) pruned %d->%d for %s in G%d", pre_count, #filtered, tostring(role_of_this_bin), target_gid))
-            end
-            candidates = filtered
-            pre_count = #candidates
-        end
-    end
-
-    local min_global = nil
-    for i = 1, #candidates do
-        local v = candidates[i]
-        if v then
-            if min_global == nil or v.global_diversity_score < min_global then
-                min_global = v.global_diversity_score
-            end
-        end
-    end
-    if min_global ~= nil then
-        local filtered2 = {}
-        for i = 1, #candidates do
-            local v = candidates[i]
-            if v and v.global_diversity_score == min_global then table.insert(filtered2, v) end
-        end
-        if #filtered2 > 0 then
-            if (AutoBand and AutoBand.live_org_verbose) and (#filtered2 < pre_count) then
-                AB_util.print(string.format("Diversity (global) pruned %d->%d for %s in G%d", pre_count, #filtered2, tostring(role_of_this_bin), target_gid))
-            end
-            candidates = filtered2
-        end
-    end
-    pre_count = #candidates
-
-    local min_cross_role = nil
-    for i = 1, #candidates do
-        local v = candidates[i]
-        if v then
-            if min_cross_role == nil or v.healer_base_cross_role_score < min_cross_role then
-                min_cross_role = v.healer_base_cross_role_score
-            end
-        end
-    end
-    if min_cross_role ~= nil then
-        local filtered3 = {}
-        for i = 1, #candidates do
-            local v = candidates[i]
-            if v and v.healer_base_cross_role_score == min_cross_role then table.insert(filtered3, v) end
-        end
-        if #filtered3 > 0 then
-            if (AutoBand and AutoBand.live_org_verbose) and (#filtered3 < pre_count) then
-                AB_util.print(string.format("Diversity (healer-base) pruned %d->%d for %s in G%d", pre_count, #filtered3, tostring(role_of_this_bin), target_gid))
-            end
-            candidates = filtered3
-        end
-    end
-
-    -- Leader bias: prefer to keep/move the WB leader into G1 when possible,
-    -- and avoid picking the leader for non-G1 groups when other choices exist.
-    if leader_name_pref then
-        if target_gid == 1 then
-            local has_leader = false
-            for i=1,#candidates do if candidates[i].is_leader then has_leader = true; break end end
-            if has_leader then
-                local only_leader = {}
-                for i=1,#candidates do if candidates[i].is_leader then only_leader[#only_leader+1] = candidates[i] end end
-                if #only_leader > 0 then candidates = only_leader end
-            end
-        else
-            local has_leader = false
-            local filtered = {}
-            for i=1,#candidates do if candidates[i].is_leader then has_leader = true else filtered[#filtered+1] = candidates[i] end end
-            if has_leader and #filtered > 0 then candidates = filtered end
-        end
-    end
-
-    -- If any candidates are already in the target group, restrict to those to
-    -- reduce churn on repeated runs.
-    do
-        local any_live = false
-        for i = 1, #candidates do if candidates[i].is_sticky_live then any_live = true; break end end
-        if any_live then
-            local filtered_live = {}
-            for i = 1, #candidates do if candidates[i].is_sticky_live then table.insert(filtered_live, candidates[i]) end end
-            if #filtered_live > 0 then candidates = filtered_live end
-        end
-    end
-
-    table.sort(candidates, function(a, b)
-        -- Prefer keeping existing members in place on re-runs
-        if a.is_sticky_live ~= b.is_sticky_live then return a.is_sticky_live end
-
-        if a.global_diversity_score ~= b.global_diversity_score then
-            return a.global_diversity_score < b.global_diversity_score
-        end
-
-        if a.intra_diversity_score ~= b.intra_diversity_score then
-            return a.intra_diversity_score < b.intra_diversity_score
-        end
-
-        -- Higher-level ranges take precedence (40 > 36-39 > ...)
-        if a.level_range_score ~= b.level_range_score then
-            return a.level_range_score > b.level_range_score
-        end
-
-        -- Then prefer stickiness by original_gid as a mild tie-breaker
-        if a.is_sticky_flag ~= b.is_sticky_flag then
-            return a.is_sticky_flag
-        end
-
-        if a.level_raw ~= b.level_raw then
-            return a.level_raw > b.level_raw
-        end
-
-        return a.bin_index_original > b.bin_index_original
-    end)
-
+    keep_lowest(candidates, "intra_diversity_score", "intra", role, target_gid)
+    keep_lowest(candidates, "global_diversity_score", "global", role, target_gid)
+    keep_lowest(candidates, "healer_base_cross_role_score", "healer-base", role, target_gid)
     local best = candidates[1]
+    for i = 2, #candidates do
+        if prefer_candidate(candidates[i], best, target_gid == 1) then best = candidates[i] end
+    end
     local picked_player = table.remove(bin, best.bin_index_original)
 
     if (AutoBand.debugon or AutoBand.live_org_verbose) and picked_player then
@@ -230,7 +100,7 @@ function AB_template.pick_player_for_slot(bin, target_gid, current_target_group_
         local career_str = picked_player.career and (AutoBand.GetCareerName and AutoBand.GetCareerName(picked_player.career) or picked_player.career) or "UnkCareer"
         local lvl_str = picked_player.level or "??"
         local orig_g_str = picked_player.original_gid or "?"
-        local sticky_tag_log = best.is_sticky_flag and " [STICKY]" or ""
+        local sticky_tag_log = best.in_original_group and " [STICKY]" or ""
         local dist_tag = nil
         if AB_org and AB_org.is_distance_sort_active and AB_org._distance_phase then
             if AB_org._distance_phase == 'far' then dist_tag = '[dist:far] '
@@ -263,110 +133,92 @@ function AB_template.from_wb(wb_obj, valid_groups)
   return newwb
 end
 
-function AB_template.find_min_groupid_strict(role_id_to_place, num_groups_to_consider, sorted_group_list, current_wb_dist, role_counts_per_group)
-    local opt_role_ratio = AB_const.GROUP_SIZE + 1
-    local opt_overall_size = AB_const.GROUP_SIZE + 1
-    local opt_gid = -1
-
-    -- Only consider the top 'num_groups_to_consider' from the sorted list (sorted by overall emptiness)
-    for i = 1, math.min(num_groups_to_consider, #sorted_group_list) do
-        local current_gid_struct = sorted_group_list[i]
-        local gid = current_gid_struct.id
-        if not current_wb_dist[gid] then current_wb_dist[gid] = {} end -- Ensure group exists for size check
-
-        if #current_wb_dist[gid] < AB_const.GROUP_SIZE then -- Only consider groups with space
-            local current_role_count_in_group = role_counts_per_group[role_id_to_place][gid]
-            local current_total_players_in_group = #current_wb_dist[gid]
-
-            if (current_role_count_in_group < opt_role_ratio) then
-                opt_role_ratio = current_role_count_in_group
-                opt_gid = gid
-                opt_overall_size = current_total_players_in_group
-            elseif (current_role_count_in_group == opt_role_ratio) then
-                -- Tie on role count, prefer group with fewer total players
-                if (current_total_players_in_group < opt_overall_size) then
-                    opt_gid = gid
-                    opt_overall_size = current_total_players_in_group
-                elseif (current_total_players_in_group == opt_overall_size and gid < opt_gid) then
-                    -- Tie on role count and total size, prefer lower group ID
-                    opt_gid = gid
-                end
-            end
-        end
-    end
-
-    if opt_gid == -1 and AutoBand.debugon then
-        AB_util.debug("find_min_groupid_strict: Could not find suitable group for role " .. role_id_to_place .. " within the " .. num_groups_to_consider .. " target groups that have space.")
-    end
-    return opt_gid
+-- Spread fills the lightest group first. Aggregate stacks a role into
+-- fuller groups, but starts a role in the emptiest group when all counts are zero.
+local function prefer(a, b, highest)
+    if highest then return a > b end
+    return a < b
 end
 
-function AB_template.find_max_groupid_strict(role_id_to_place, num_groups_to_consider, sorted_group_list, current_wb_dist, role_counts_per_group)
-    local opt_role_ratio = -1
-    local opt_overall_size = -1
-    local opt_gid = -1
-
-    for i = 1, math.min(num_groups_to_consider, #sorted_group_list) do
-        local current_gid_struct = sorted_group_list[i]
-        local gid = current_gid_struct.id
-        if not current_wb_dist[gid] then current_wb_dist[gid] = {} end
-
-        if #current_wb_dist[gid] < AB_const.GROUP_SIZE then -- Only consider groups with space
-            local current_role_count_in_group = role_counts_per_group[role_id_to_place][gid]
-            local current_total_players_in_group = #current_wb_dist[gid]
-
-            if (current_role_count_in_group > opt_role_ratio) then
-                opt_role_ratio = current_role_count_in_group
-                opt_gid = gid
-                opt_overall_size = current_total_players_in_group
-            elseif (current_role_count_in_group == opt_role_ratio) then
-                -- Tie on role count
-                if (opt_role_ratio == 0 and current_total_players_in_group < opt_overall_size) then
-                    -- If no group has this role yet, prefer emptier group overall
-                    opt_gid = gid
-                    opt_overall_size = current_total_players_in_group
-                elseif (opt_role_ratio > 0 and current_total_players_in_group > opt_overall_size) then
-                    -- If groups already have this role, prefer fuller group overall (to stack more)
-                     opt_gid = gid
-                     opt_overall_size = current_total_players_in_group
-                elseif (current_total_players_in_group == opt_overall_size and gid > opt_gid) then
-                    -- Tie on role count and effective total size consideration, prefer higher group ID
-                    opt_gid = gid
-                end
+local function choose_group(role, limit, order, groups, counts, aggregate)
+    local best, best_count, best_size = -1
+    for i = 1, math.min(limit, #order) do
+        local gid = order[i].id
+        if not groups[gid] then groups[gid] = {} end
+        local size = #groups[gid]
+        if size < AB_const.GROUP_SIZE then
+            local count = counts[role][gid]
+            local better = best == -1
+            if not better and count ~= best_count then
+                better = prefer(count, best_count, aggregate)
+            elseif not better and size ~= best_size then
+                better = prefer(size, best_size, aggregate and count > 0)
+            elseif not better then
+                better = prefer(gid, best, aggregate)
             end
+            if better then best, best_count, best_size = gid, count, size end
         end
     end
-    if opt_gid == -1 and AutoBand.debugon then
-         AB_util.debug("find_max_groupid_strict: Could not find suitable group for role " .. role_id_to_place .. " within the " .. num_groups_to_consider .. " target groups that have space.")
+    if best == -1 and AutoBand.debugon then
+        local mode = aggregate and "max" or "min"
+        AB_util.debug("find_" .. mode .. "_groupid_strict: Could not find suitable group for role " ..
+            role .. " within the " .. limit .. " target groups that have space.")
     end
-    return opt_gid
+    return best
+end
+
+function AB_template.find_min_groupid_strict(role, limit, order, groups, counts)
+    return choose_group(role, limit, order, groups, counts, false)
+end
+
+function AB_template.find_max_groupid_strict(role, limit, order, groups, counts)
+    return choose_group(role, limit, order, groups, counts, true)
 end
 
 -- Scan all 24 positions, including cells after an empty slot. The reservation
 -- records belong to this plan only, never to the saved template or live roster.
 local function fill_template(layout, max_groups, bins, groups, roles_taken, role_counts)
     if type(layout) ~= "table" then return false, false end
-    local reserved, flexible = {}, {}
+    local reserved, flexible, any_dps = {}, {}, {}
     for gid = 1, max_groups do
         local group = layout[gid]
         if type(group) == "table" then
             for pid = 1, AB_const.GROUP_SIZE do
                 local slot = group[pid]
-                local role_id = type(slot) == "table" and AB_const.ROLE_CATEGORIES[slot.role]
-                if role_id then
+                if type(slot) == "table" then
                     local career = AB_const.CAREERLINE_MAP[slot.careerLine] and slot.careerLine
-                    local requests = career and reserved or flexible
-                    requests[#requests + 1] = { gid = gid, role_id = role_id, career = career }
+                    local role = career and AB_careers.reservation_role(career, slot.role, AutoBand.saved) or slot.role
+                    if role == AB_const.DPS then
+                        any_dps[#any_dps + 1] = { gid = gid }
+                    elseif AB_const.ROLE_CATEGORIES[role] then
+                        local requests = career and reserved or flexible
+                        requests[#requests + 1] = { gid = gid, role_id = AB_const.ROLE_CATEGORIES[role], career = career }
+                    end
                 end
             end
         end
     end
 
     local career_move = false
+    local roles = AB_const.ROLE_CATEGORIES
     local function fill(request, career, in_place)
-        local gid, role_id = request.gid, request.role_id
+        local gid = request.gid
         if request.filled or #groups[gid] >= AB_const.GROUP_SIZE then return end
-        local player = AB_template.pick_player_for_slot(bins[role_id], gid, groups[gid], groups, career, in_place)
+        local first, second = request.role_id, nil
+        if not first then
+            -- Flexible DPS uses the larger remaining pool first.
+            first, second = roles.mdps, roles.rdps
+            if bins[second] and (not bins[first] or #bins[second] > #bins[first]) then
+                first, second = second, first
+            end
+        elseif career and AB_careers.is_weighted_caster(career) then
+            -- A per-player DPS override can put the same career in the other bin.
+            second = first == roles.mdps and roles.rdps or roles.mdps
+        end
+        local player = AB_template.pick_player_for_slot(bins[first], gid, groups[gid], groups, career, in_place)
+        if not player and second then
+            player = AB_template.pick_player_for_slot(bins[second], gid, groups[gid], groups, career, in_place)
+        end
         if not player then return end
         if career then
             player.career_reserved = true
@@ -374,8 +226,9 @@ local function fill_template(layout, max_groups, bins, groups, roles_taken, role
         end
         request.filled = true
         table.insert(groups[gid], player)
-        table.insert(roles_taken[player.role], gid)
-        role_counts[role_id][gid] = role_counts[role_id][gid] + 1
+        if roles_taken then table.insert(roles_taken[player.role], gid) end
+        local counts = role_counts[roles[player.role]]
+        counts[gid] = counts[gid] + 1
     end
 
     -- Keep existing matches first. If two groups request the only Shaman,
@@ -383,520 +236,224 @@ local function fill_template(layout, max_groups, bins, groups, roles_taken, role
     for _, request in ipairs(reserved) do fill(request, request.career, true) end
     for _, request in ipairs(reserved) do fill(request, request.career) end
     for _, request in ipairs(flexible) do fill(request) end
-    -- An absent career can still have a same-role stand-in after flexible slots.
+    -- Use same-role stand-ins for missing careers after filling flexible role slots.
     for _, request in ipairs(reserved) do fill(request) end
-    return #reserved + #flexible > 0, career_move
+    -- Keep DPS in place across all groups before moving anyone into a flexible slot.
+    for _, request in ipairs(any_dps) do fill(request, nil, true) end
+    for _, request in ipairs(any_dps) do fill(request) end
+    return #reserved + #flexible + #any_dps > 0, career_move
 end
 
-function AB_template.match(wb_obj, wb_dist, roles_not_taken, bins, temp_definition, max_target_groups_override)
-  AB_util.debug("AB_template.match: init. WB player count: " .. wb_obj.player_count .. ", max_target_groups_override=" .. tostring(max_target_groups_override))
-
-  local effective_max_groups = max_target_groups_override or AB_const.MAX_WB_GROUPS
-
-  local role_per_group = {}
-  for _, rid in pairs(AB_const.ROLE_CATEGORIES) do
-    role_per_group[rid] = {}
-    for i = 1, effective_max_groups do role_per_group[rid][i] = 0 end
-  end
-
-  local group_ids_sorted_by_fullness = {}
-  for i = 1, effective_max_groups do
-        if not wb_dist[i] then wb_dist[i] = {} end
-    table.insert(group_ids_sorted_by_fullness, {id = i, current_size_in_wb_dist = #wb_dist[i]})
-  end
-  table.sort(group_ids_sorted_by_fullness, function(a,b)
-    return a.current_size_in_wb_dist < b.current_size_in_wb_dist or
-       (a.current_size_in_wb_dist == b.current_size_in_wb_dist and a.id < b.id)
-  end)
-
-  local explicit_layout, career_move = fill_template(
-      temp_definition, effective_max_groups, bins, wb_dist, roles_not_taken, role_per_group)
-  if explicit_layout then
-    for i=1, #group_ids_sorted_by_fullness do
-      group_ids_sorted_by_fullness[i].current_size_in_wb_dist = #wb_dist[group_ids_sorted_by_fullness[i].id]
+local function by_fullness(groups, limit)
+    local order = {}
+    for gid = 1, limit do
+        order[gid] = {id = gid}
     end
-    table.sort(group_ids_sorted_by_fullness, function (a, b)
-      return (a.current_size_in_wb_dist < b.current_size_in_wb_dist or
-         (a.current_size_in_wb_dist == b.current_size_in_wb_dist and a.id < b.id))
+    table.sort(order, function(a, b)
+        local left, right = #groups[a.id], #groups[b.id]
+        if left ~= right then return left < right end
+        return a.id < b.id
     end)
-    AB_util.debug("AB_template.match: After template fill, wb_dist total: " .. AB_util.size_wb(wb_dist))
-  end
-
-    local total_players = wb_obj.player_count
-    local num_groups_that_can_be_full = math.floor(total_players / AB_const.GROUP_SIZE)
-    local has_partial_group_val = (total_players % AB_const.GROUP_SIZE) > 0
-
-    local primary_target_group_count = num_groups_that_can_be_full
-    if total_players > 0 and num_groups_that_can_be_full == 0 then
-        primary_target_group_count = 1
-    end
-    if total_players == 0 then
-        primary_target_group_count = 0
-    end
-
-    AB_util.debug("AB_template.match: Total players: " .. total_players ..
-                  ", Num groups that can be full: " .. num_groups_that_can_be_full ..
-                  ", Has partial group: " .. tostring(has_partial_group_val) ..
-                  ", Primary target group count for role dist: " .. primary_target_group_count)
-
-    local ngrp_for_main_distribution = 0
-    if primary_target_group_count > 0 then
-        for i = 1, math.min(primary_target_group_count, #group_ids_sorted_by_fullness) do
-            local gid_to_check = group_ids_sorted_by_fullness[i].id
-            if not wb_dist[gid_to_check] then wb_dist[gid_to_check] = {} end
-            if #wb_dist[gid_to_check] < AB_const.GROUP_SIZE then
-                ngrp_for_main_distribution = ngrp_for_main_distribution + 1
-            end
-        end
-    end
-    AB_util.debug("AB_template.match: ngrp_for_main_distribution (num primary target groups with space): " .. ngrp_for_main_distribution)
-
-    if ngrp_for_main_distribution == 0 and primary_target_group_count > 0 and AB_util.size_wb(bins) > 0 then
-         AB_util.debug("AB_template.match: Primary " .. primary_target_group_count .. " groups for role distribution are already full or have no space. Main distribution might be skipped.")
-    end
-
-    local slots_in_primary_groups = 0
-    if ngrp_for_main_distribution > 0 then
-        for i = 1, ngrp_for_main_distribution do
-            local gid_struct_idx = group_ids_sorted_by_fullness[i]
-            if gid_struct_idx then -- Ensure the entry exists in the sorted list
-                local gid_to_check = gid_struct_idx.id
-                if wb_dist[gid_to_check] then
-                     slots_in_primary_groups = slots_in_primary_groups + (AB_const.GROUP_SIZE - #wb_dist[gid_to_check])
-                end
-            else
-                AB_util.debug("AB_template.match: Warning - group_ids_sorted_by_fullness["..i.."] is nil when calculating slots_in_primary_groups.")
-            end
-        end
-    end
-
-    local max_players_for_main_dist = math.min(AB_util.size_wb(bins), slots_in_primary_groups)
-    AB_util.debug("AB_template.match: Max players for main distribution phase: " .. max_players_for_main_dist)
-
-
-  if (AB_util.size_wb(bins) > 0 and ngrp_for_main_distribution > 0 and max_players_for_main_dist > 0) then
-    AB_util.debug("AB_template.match: Proceeding to main distribution. Algorithm: " .. AutoBand.saved.org_algo_mode .. ". Targeting " .. ngrp_for_main_distribution .. " groups, for up to " .. max_players_for_main_dist .. " players.")
-    if (AutoBand.saved.org_algo_mode == AB_const.MODE_SPREAD) then
-      AB_template.from_bins_spread(wb_obj, wb_dist, roles_not_taken, bins, role_per_group, ngrp_for_main_distribution, group_ids_sorted_by_fullness, max_players_for_main_dist)
-    else
-      AB_template.from_bins_aggregate(wb_obj, wb_dist, roles_not_taken, bins, role_per_group, ngrp_for_main_distribution, group_ids_sorted_by_fullness, max_players_for_main_dist)
-    end
-  end
-
-  local left_over_count = AB_util.size_wb(bins)
-  if (left_over_count > 0) then
-    AB_util.debug("AB_template.match: " .. left_over_count .. " players leftover. Attempting to place.")
-    local initial_target_gid_for_leftover = -1
-        local max_total_groups_to_use_for_leftovers = num_groups_that_can_be_full + (has_partial_group_val and 1 or 0)
-        if total_players > 0 and num_groups_that_can_be_full == 0 and has_partial_group_val then
-            max_total_groups_to_use_for_leftovers = 1
-        elseif total_players == 0 then
-            max_total_groups_to_use_for_leftovers = 0
-        end
-        max_total_groups_to_use_for_leftovers = math.min(max_total_groups_to_use_for_leftovers, effective_max_groups)
-
-
-    for i=1, #group_ids_sorted_by_fullness do
-            local gid_ref = group_ids_sorted_by_fullness[i].id
-            if not wb_dist[gid_ref] then wb_dist[gid_ref] = {} end
-            group_ids_sorted_by_fullness[i].current_size_in_wb_dist = #wb_dist[gid_ref]
-    end
-    table.sort(group_ids_sorted_by_fullness, function(a,b) return a.current_size_in_wb_dist < b.current_size_in_wb_dist or (a.current_size_in_wb_dist == b.current_size_in_wb_dist and a.id < b.id) end)
-
-        if has_partial_group_val and num_groups_that_can_be_full < effective_max_groups then
-            local partial_gid_candidate = num_groups_that_can_be_full + 1
-            if partial_gid_candidate <= max_total_groups_to_use_for_leftovers then -- Ensure candidate is within allowed range
-                if not wb_dist[partial_gid_candidate] then wb_dist[partial_gid_candidate] = {} end
-                if #wb_dist[partial_gid_candidate] < AB_const.GROUP_SIZE then
-                    initial_target_gid_for_leftover = partial_gid_candidate
-                end
-            end
-        end
-
-        if initial_target_gid_for_leftover == -1 then
-            for i = 1, max_total_groups_to_use_for_leftovers do
-                local gid_struct = group_ids_sorted_by_fullness[i]
-                if gid_struct then
-                    local gid_to_check = gid_struct.id
-                    if not wb_dist[gid_to_check] then wb_dist[gid_to_check] = {} end
-                    if #wb_dist[gid_to_check] < AB_const.GROUP_SIZE then
-                        initial_target_gid_for_leftover = gid_to_check
-                        break
-                    end
-                end
-            end
-            AB_util.debug("AB_template.match: Leftovers fallback initial_target_gid: " .. tostring(initial_target_gid_for_leftover))
-        else
-             AB_util.debug("AB_template.match: Leftovers initial_target_gid (partial): " .. initial_target_gid_for_leftover)
-        end
-
-    if initial_target_gid_for_leftover ~= -1 and max_total_groups_to_use_for_leftovers > 0 then
-      AB_template.left_over(wb_obj, wb_dist, roles_not_taken, bins, initial_target_gid_for_leftover, max_total_groups_to_use_for_leftovers)
-    else
-      AB_util.debug("AB_template.match: No group found for leftovers or max_total_groups_to_use is 0. " .. left_over_count .. " players remain unplaced.")
-    end
-  end
-  AB_util.debug("AB_template.match: Final wb_dist total players: " .. AB_util.size_wb(wb_dist))
-  if AutoBand.debugon then AB_util.print_wb(wb_dist) end
-  return explicit_layout, career_move
+    return order
 end
 
-function AB_template.from_bins_spread(_wb_obj, wb_dist, roles_not_taken, bins, role_per_group, ngrp, group_ids_sorted_by_initial_fullness, max_players_to_place_in_this_phase)
-  AB_util.debug("from_bins_spread: ngrp=" .. ngrp .. ", max_players_to_place_in_this_phase=" .. tostring(max_players_to_place_in_this_phase))
-  local players_placed_in_this_func = 0
-
-  if not max_players_to_place_in_this_phase or max_players_to_place_in_this_phase <= 0 then
-        AB_util.debug("from_bins_spread: No players to place in this phase or no slots in target groups.")
-        return
+-- Keep the optional role ledger for callers that request it. The organizer
+-- uses the final player assignments after all balancing and swap passes.
+function AB_template.match(wb, groups, roles, bins, layout, max_groups)
+    max_groups = max_groups or AB_const.MAX_WB_GROUPS
+    local counts = {}
+    for _, role in pairs(AB_const.ROLE_CATEGORIES) do
+        counts[role] = {}
+        for gid = 1, max_groups do counts[role][gid] = 0 end
     end
+    for gid = 1, max_groups do groups[gid] = groups[gid] or {} end
+    local explicit, career_move = fill_template(layout, max_groups, bins, groups, roles, counts)
 
-  local bid = 1
-  local loop_watchdog = 0
-  local effective_ngrp_for_find = ngrp
-
-  -- Optional per-group role caps: applied when totals divide evenly across target groups
-  local tank_cap, heal_cap, dps_cap = nil, nil, nil
-    -- Tanks
-    local rid_tank = AB_const.ROLE_CATEGORIES[AB_const.TANK]
-    local placed_tanks_total = 0
-    for i_cap = 1, #role_per_group[rid_tank] do placed_tanks_total = placed_tanks_total + (role_per_group[rid_tank][i_cap] or 0) end
-    local remaining_tanks = (bins[rid_tank] and #bins[rid_tank]) or 0
-    local total_tanks = placed_tanks_total + remaining_tanks
-    if effective_ngrp_for_find and effective_ngrp_for_find > 0 and total_tanks > 0 and (total_tanks % effective_ngrp_for_find == 0) then
-      tank_cap = math.floor(total_tanks / effective_ngrp_for_find)
-      if tank_cap <= 0 then tank_cap = nil end
-    end
-    -- Healers
-    local rid_heal = AB_const.ROLE_CATEGORIES[AB_const.HEALER]
-    local placed_heal_total = 0
-    for i_cap = 1, #role_per_group[rid_heal] do placed_heal_total = placed_heal_total + (role_per_group[rid_heal][i_cap] or 0) end
-    local remaining_heal = (bins[rid_heal] and #bins[rid_heal]) or 0
-    local total_heal = placed_heal_total + remaining_heal
-    if effective_ngrp_for_find and effective_ngrp_for_find > 0 and total_heal > 0 and (total_heal % effective_ngrp_for_find == 0) then
-      heal_cap = math.floor(total_heal / effective_ngrp_for_find)
-      if heal_cap <= 0 then heal_cap = nil end
-    end
-    -- DPS (combined MDPS+RDPS)
-    local rid_mdps = AB_const.ROLE_CATEGORIES[AB_const.MDPS]
-    local rid_rdps = AB_const.ROLE_CATEGORIES[AB_const.RDPS]
-    local placed_mdps_total, placed_rdps_total = 0, 0
-    for i_cap = 1, #role_per_group[rid_mdps] do placed_mdps_total = placed_mdps_total + (role_per_group[rid_mdps][i_cap] or 0) end
-    for i_cap = 1, #role_per_group[rid_rdps] do placed_rdps_total = placed_rdps_total + (role_per_group[rid_rdps][i_cap] or 0) end
-    local remaining_mdps = (bins[rid_mdps] and #bins[rid_mdps]) or 0
-    local remaining_rdps = (bins[rid_rdps] and #bins[rid_rdps]) or 0
-    local total_dps = placed_mdps_total + placed_rdps_total + remaining_mdps + remaining_rdps
-    if effective_ngrp_for_find and effective_ngrp_for_find > 0 and total_dps > 0 and (total_dps % effective_ngrp_for_find == 0) then
-      dps_cap = math.floor(total_dps / effective_ngrp_for_find)
-      if dps_cap <= 0 then dps_cap = nil end
-    end
-  if AutoBand.live_org_verbose then
-    AB_util.print("Spread Caps (ngrp=" .. tostring(effective_ngrp_for_find) .. "): tank=" .. tostring(tank_cap) .. ", heal=" .. tostring(heal_cap) .. ", dps=" .. tostring(dps_cap))
-  end
-
-  while players_placed_in_this_func < max_players_to_place_in_this_phase do
-    loop_watchdog = loop_watchdog + 1
-    if loop_watchdog > max_players_to_place_in_this_phase * 4 * 2 + AB_const.LOOP_MAX then
-      AB_util.debug("****[ERROR] from_bins_spread: Watchdog. Placed: " .. players_placed_in_this_func .. "/" .. max_players_to_place_in_this_phase .. ". Bins left: " .. AB_util.size_wb(bins))
-      break
-    end
-
-        if AB_util.size_wb(bins) == 0 then
-            AB_util.debug("from_bins_spread: All bins empty. Placed: " .. players_placed_in_this_func)
-            break
+    -- Fill the least occupied primary groups first. Partial groups get
+    -- leftovers only after the main distribution.
+    local total = wb.player_count
+    local full = math.floor(total / AB_const.GROUP_SIZE)
+    local primary = total > 0 and math.max(1, full) or 0
+    local order = by_fullness(groups, max_groups)
+    local targets, spaces = 0, 0
+    for i = 1, math.min(primary, max_groups) do
+        local free = AB_const.GROUP_SIZE - #groups[order[i].id]
+        if free > 0 then
+            targets = targets + 1
+            spaces = spaces + free
         end
-
-    local current_role_bin = bins[bid]
-    if current_role_bin and #current_role_bin > 0 then
-      local opt_gid = AB_template.find_min_groupid_strict(bid, effective_ngrp_for_find, group_ids_sorted_by_initial_fullness, wb_dist, role_per_group)
-
-      -- If applying caps for tanks, and chosen group already reached cap, try to pick another eligible group under the cap
-      if tank_cap and bid == AB_const.ROLE_CATEGORIES[AB_const.TANK] and opt_gid and opt_gid ~= -1 then
-        local current_count_in_opt = role_per_group[bid][opt_gid] or 0
-        if current_count_in_opt >= tank_cap then
-          local alt_gid = -1
-          local best_role_ratio = AB_const.GROUP_SIZE + 1
-          local best_total = AB_const.GROUP_SIZE + 1
-          for i_sel = 1, effective_ngrp_for_find do
-            local gid_struct = group_ids_sorted_by_initial_fullness[i_sel]
-            if gid_struct then
-              local gid_try = gid_struct.id
-              if wb_dist[gid_try] and #wb_dist[gid_try] < AB_const.GROUP_SIZE then
-                local role_count_here = role_per_group[bid][gid_try] or 0
-                if role_count_here < tank_cap then
-                  local total_players_here = #wb_dist[gid_try]
-                  if (role_count_here < best_role_ratio) or (role_count_here == best_role_ratio and total_players_here < best_total) then
-                    best_role_ratio = role_count_here
-                    best_total = total_players_here
-                    alt_gid = gid_try
-                  end
-                end
-              end
-            end
-          end
-          if alt_gid ~= -1 then
-            if AutoBand.debugon then AB_util.debug("from_bins_spread: tank cap redirect from G" .. opt_gid .. " to G" .. alt_gid .. " (cap=" .. tank_cap .. ")") end
-            opt_gid = alt_gid
-          else
-            if AutoBand.live_org_verbose then AB_util.print("Tank cap: no under-cap group found; keeping G" .. opt_gid .. " (count=" .. current_count_in_opt .. ")") end
-          end
-        else
-          if AutoBand.live_org_verbose then AB_util.print("Tank cap OK: G" .. opt_gid .. " has " .. current_count_in_opt .. "/" .. tank_cap) end
+    end
+    local limit = math.min(AB_util.size_wb(bins), spaces)
+    if limit > 0 then
+        local distribute = AutoBand.saved.org_algo_mode == AB_const.MODE_SPREAD
+            and AB_template.from_bins_spread or AB_template.from_bins_aggregate
+        distribute(wb, groups, roles, bins, counts, targets, order, limit)
+    end
+    local last = math.min(math.ceil(total / AB_const.GROUP_SIZE), max_groups)
+    if last > 0 and AB_util.size_wb(bins) > 0 then
+        local first = full + 1
+        if first > last or #groups[first] >= AB_const.GROUP_SIZE then
+            first = by_fullness(groups, max_groups)[1].id
         end
-      end
-
-      -- Reservation rule: for non-role caps, avoid consuming the last slot(s) needed for other capped roles in any group
-      local has_any_cap = (tank_cap ~= nil) or (heal_cap ~= nil) or (dps_cap ~= nil)
-      local function need_tank(gid)
-        if not tank_cap then return 0 end
-        local placed = role_per_group[AB_const.ROLE_CATEGORIES[AB_const.TANK]][gid] or 0
-        local need = tank_cap - placed
-        return (need > 0) and need or 0
-      end
-      local function need_heal(gid)
-        if not heal_cap then return 0 end
-        local placed = role_per_group[AB_const.ROLE_CATEGORIES[AB_const.HEALER]][gid] or 0
-        local need = heal_cap - placed
-        return (need > 0) and need or 0
-      end
-      local function need_dps(gid)
-        if not dps_cap then return 0 end
-        local md = role_per_group[AB_const.ROLE_CATEGORIES[AB_const.MDPS]][gid] or 0
-        local rd = role_per_group[AB_const.ROLE_CATEGORIES[AB_const.RDPS]][gid] or 0
-        local placed = md + rd
-        local need = dps_cap - placed
-        return (need > 0) and need or 0
-      end
-      if has_any_cap and opt_gid and opt_gid ~= -1 then
-        local slots_left = AB_const.GROUP_SIZE - #(wb_dist[opt_gid] or {})
-        -- Compute how many slots must remain for OTHER capped roles (excluding the current role's own cap)
-        local other_need = 0
-        if bid ~= AB_const.ROLE_CATEGORIES[AB_const.TANK] then other_need = other_need + need_tank(opt_gid) end
-        if bid ~= AB_const.ROLE_CATEGORIES[AB_const.HEALER] then other_need = other_need + need_heal(opt_gid) end
-        if (bid ~= AB_const.ROLE_CATEGORIES[AB_const.MDPS]) and (bid ~= AB_const.ROLE_CATEGORIES[AB_const.RDPS]) then other_need = other_need + need_dps(opt_gid) end
-        if slots_left > 0 and (slots_left - 1) < other_need then
-          local alt_gid2 = -1
-          local best_role_ratio2 = AB_const.GROUP_SIZE + 1
-          local best_total2 = AB_const.GROUP_SIZE + 1
-          -- Only consider the primary target groups during main distribution to avoid
-          -- prematurely opening new groups and creating orphans.
-          for i_sel2 = 1, effective_ngrp_for_find do
-            local gid_struct2 = group_ids_sorted_by_initial_fullness[i_sel2]
-            if gid_struct2 then
-              local gid_try2 = gid_struct2.id
-              if wb_dist[gid_try2] and #wb_dist[gid_try2] < AB_const.GROUP_SIZE then
-                local slots_left2 = AB_const.GROUP_SIZE - #wb_dist[gid_try2]
-                local other_need2 = 0
-                if bid ~= AB_const.ROLE_CATEGORIES[AB_const.TANK] then other_need2 = other_need2 + need_tank(gid_try2) end
-                if bid ~= AB_const.ROLE_CATEGORIES[AB_const.HEALER] then other_need2 = other_need2 + need_heal(gid_try2) end
-                if (bid ~= AB_const.ROLE_CATEGORIES[AB_const.MDPS]) and (bid ~= AB_const.ROLE_CATEGORIES[AB_const.RDPS]) then other_need2 = other_need2 + need_dps(gid_try2) end
-                if (slots_left2 - 1) >= other_need2 then
-                  local role_count_here2 = role_per_group[bid][gid_try2] or 0
-                  local total_players_here2 = #wb_dist[gid_try2]
-                  if (role_count_here2 < best_role_ratio2) or (role_count_here2 == best_role_ratio2 and total_players_here2 < best_total2) then
-                    best_role_ratio2 = role_count_here2
-                    best_total2 = total_players_here2
-                    alt_gid2 = gid_try2
-                  end
-                end
-              end
-            end
-          end
-          if alt_gid2 ~= -1 then
-            if AutoBand.live_org_verbose then AB_util.print("Reserve caps: redirect role " .. tostring(bid) .. " from G" .. opt_gid .. " to G" .. alt_gid2) end
-            opt_gid = alt_gid2
-          else
-            if AutoBand.live_org_verbose then AB_util.print("Reserve caps: no safe group found; using G" .. opt_gid) end
-          end
+        if #groups[first] < AB_const.GROUP_SIZE then
+            AB_template.left_over(wb, groups, roles, bins, first, last)
         end
-      end
-
-      if opt_gid and opt_gid ~= -1 and wb_dist[opt_gid] and #wb_dist[opt_gid] < AB_const.GROUP_SIZE then
-        local picked_player = AB_template.pick_player_for_slot(current_role_bin, opt_gid, wb_dist[opt_gid], wb_dist) -- Pass current state of wb_dist[opt_gid]
-        if picked_player then
-          -- Leader to G1 preference (if feasible within caps/reservations)
-          local target_gid_for_insert = opt_gid
-          local leader_name_pref2 = AutoBand and AutoBand.organizer_leader_name and tostring(AutoBand.organizer_leader_name) or nil
-          if leader_name_pref2 and tostring(picked_player.name) == leader_name_pref2 and opt_gid ~= 1 and wb_dist[1] and #wb_dist[1] < AB_const.GROUP_SIZE then
-            local can_use_g1 = true
-            if bid == AB_const.ROLE_CATEGORIES[AB_const.TANK] and tank_cap and (role_per_group[bid][1] or 0) >= tank_cap then can_use_g1 = false end
-            if bid == AB_const.ROLE_CATEGORIES[AB_const.HEALER] and heal_cap and (role_per_group[bid][1] or 0) >= heal_cap then can_use_g1 = false end
-            if (bid == AB_const.ROLE_CATEGORIES[AB_const.MDPS] or bid == AB_const.ROLE_CATEGORIES[AB_const.RDPS]) and dps_cap then
-              local md = role_per_group[AB_const.ROLE_CATEGORIES[AB_const.MDPS]][1] or 0
-              local rd = role_per_group[AB_const.ROLE_CATEGORIES[AB_const.RDPS]][1] or 0
-              if (md + rd) >= dps_cap then can_use_g1 = false end
-            end
-            if can_use_g1 and has_any_cap then
-              local slots_left_g1 = AB_const.GROUP_SIZE - #(wb_dist[1] or {})
-              local other_need2 = 0
-              if bid ~= AB_const.ROLE_CATEGORIES[AB_const.TANK] then other_need2 = other_need2 + need_tank(1) end
-              if bid ~= AB_const.ROLE_CATEGORIES[AB_const.HEALER] then other_need2 = other_need2 + need_heal(1) end
-              if (bid ~= AB_const.ROLE_CATEGORIES[AB_const.MDPS]) and (bid ~= AB_const.ROLE_CATEGORIES[AB_const.RDPS]) then other_need2 = other_need2 + need_dps(1) end
-              if (slots_left_g1 - 1) < other_need2 then can_use_g1 = false end
-            end
-            if can_use_g1 then target_gid_for_insert = 1 end
-          end
-          table.insert(wb_dist[target_gid_for_insert], picked_player) -- Store the full player object
-          table.insert(roles_not_taken[picked_player.role], target_gid_for_insert)
-          role_per_group[bid][target_gid_for_insert] = role_per_group[bid][target_gid_for_insert] + 1
-          for _, g_entry in ipairs(group_ids_sorted_by_initial_fullness) do if g_entry.id == target_gid_for_insert then g_entry.current_size_in_wb_dist = #wb_dist[target_gid_for_insert]; break; end end
-          players_placed_in_this_func = players_placed_in_this_func + 1
-        else
-                    if AutoBand.debugon then AB_util.debug("from_bins_spread: pick_player_for_slot returned nil for role " .. bid .. " in G" .. opt_gid) end
-                end
-      else
-        if AutoBand.debugon then
-                    if opt_gid and opt_gid ~= -1 and wb_dist[opt_gid] then
-                        AB_util.debug("from_bins_spread: Opt GID " .. opt_gid .. " is full (#" .. #wb_dist[opt_gid] .. ") or find_min_groupid_strict returned no valid group for role " .. bid .. " within the " .. effective_ngrp_for_find .. " target groups.")
-                    elseif opt_gid == -1 then
-                        AB_util.debug("from_bins_spread: find_min_groupid_strict returned -1 for role " .. bid .. " within " .. effective_ngrp_for_find .. " groups. Bin size " .. #current_role_bin)
-                    else
-                         AB_util.debug("from_bins_spread: Opt GID " .. tostring(opt_gid) .. " issue for role " .. bid .. "; bin size: " .. #current_role_bin)
-                    end
-                end
-      end
-    end
-
-    bid = bid + 1
-    if bid > 4 then bid = 1; end
-  end
-  AB_util.debug("from_bins_spread: Finished. Players placed in this phase: " .. players_placed_in_this_func .. " (target: " .. max_players_to_place_in_this_phase .. ")")
-end
-
-function AB_template.from_bins_aggregate(_wb_obj, wb_dist, roles_not_taken, bins, role_per_group, ngrp, group_ids_sorted_by_initial_fullness, max_players_to_place_in_this_phase)
-  AB_util.debug("from_bins_aggregate: ngrp=" .. ngrp .. ", max_players_to_place_in_this_phase=" .. tostring(max_players_to_place_in_this_phase))
-  local players_placed_in_this_func = 0
-
-  if not max_players_to_place_in_this_phase or max_players_to_place_in_this_phase <= 0 then
-        AB_util.debug("from_bins_aggregate: No players to place in this phase.")
-        return
-    end
-
-  local bid = 1
-  local loop_watchdog = 0
-  local effective_ngrp_for_find = ngrp
-
-  while players_placed_in_this_func < max_players_to_place_in_this_phase do
-    loop_watchdog = loop_watchdog + 1
-    if loop_watchdog > max_players_to_place_in_this_phase * 4 * 2 + AB_const.LOOP_MAX then
-      AB_util.debug("****[ERROR] from_bins_aggregate: Watchdog. Placed: " .. players_placed_in_this_func .. "/" .. max_players_to_place_in_this_phase)
-      break
-    end
-
-        if AB_util.size_wb(bins) == 0 then
-            AB_util.debug("from_bins_aggregate: All bins empty. Placed: " .. players_placed_in_this_func)
-            break
-        end
-
-    local current_role_bin = bins[bid]
-    if current_role_bin and #current_role_bin > 0 then
-      local opt_gid
-      if (bid == AB_const.ROLE_CATEGORIES[AutoBand.saved.org_algo_role]) then
-        opt_gid = AB_template.find_min_groupid_strict(bid, effective_ngrp_for_find, group_ids_sorted_by_initial_fullness, wb_dist, role_per_group)
-      else
-        opt_gid = AB_template.find_max_groupid_strict(bid, effective_ngrp_for_find, group_ids_sorted_by_initial_fullness, wb_dist, role_per_group)
-      end
-
-      if opt_gid and opt_gid ~= -1 and wb_dist[opt_gid] and #wb_dist[opt_gid] < AB_const.GROUP_SIZE then
-        local picked_player = AB_template.pick_player_for_slot(current_role_bin, opt_gid, wb_dist[opt_gid], wb_dist) -- Pass current state of wb_dist[opt_gid]
-        if picked_player then
-          table.insert(wb_dist[opt_gid], picked_player) -- Store the full player object
-          table.insert(roles_not_taken[picked_player.role], opt_gid)
-          role_per_group[bid][opt_gid] = role_per_group[bid][opt_gid] + 1
-          for _, g_entry in ipairs(group_ids_sorted_by_initial_fullness) do if g_entry.id == opt_gid then g_entry.current_size_in_wb_dist = #wb_dist[opt_gid]; break; end end
-          players_placed_in_this_func = players_placed_in_this_func + 1
-        else
-                     if AutoBand.debugon then AB_util.debug("from_bins_aggregate: pick_player_for_slot returned nil for role " .. bid .. " in G" .. opt_gid) end
-                end
-      else
-                 if AutoBand.debugon then
-                    if opt_gid and opt_gid ~= -1 and wb_dist[opt_gid] then
-                        AB_util.debug("from_bins_aggregate: Opt GID " .. opt_gid .. " is full (#" .. #wb_dist[opt_gid] .. ") or find_max/min_groupid_strict returned no valid group for role " .. bid .. " within the " .. effective_ngrp_for_find .. " target groups.")
-                    elseif opt_gid == -1 then
-                         AB_util.debug("from_bins_aggregate: find_max/min_groupid_strict returned -1 for role " .. bid .. " within " .. effective_ngrp_for_find .. " groups. Bin size " .. #current_role_bin)
-                    else
-                         AB_util.debug("from_bins_aggregate: Opt GID " .. tostring(opt_gid) .. " issue for role " .. bid .. "; bin size: " .. #current_role_bin)
-                    end
-                end
-      end
-    end
-
-    bid = bid + 1
-    if bid > 4 then bid = 1; end
-  end
-  AB_util.debug("from_bins_aggregate: Finished. Players placed in this phase: " .. players_placed_in_this_func .. " (target: " .. max_players_to_place_in_this_phase .. ")")
-end
-
-function AB_template.left_over(_wb_obj, wb_dist, roles_not_taken, bins, initial_target_gid, max_groups_to_fill_with_leftovers)
-    if not initial_target_gid or initial_target_gid == -1 or not max_groups_to_fill_with_leftovers or max_groups_to_fill_with_leftovers <= 0 then
-        AB_util.debug("left_over: No valid initial_target_gid ("..tostring(initial_target_gid)..") or max_groups_to_fill_with_leftovers ("..tostring(max_groups_to_fill_with_leftovers)..") is invalid.")
+        -- A leader redirected to G1 can leave space before the last group.
+        -- Revisit skipped slots within this pass's distance limit.
         if AB_util.size_wb(bins) > 0 then
-            AB_util.debug("left_over: Cannot place " .. AB_util.size_wb(bins) .. " players under these constraints.")
+            AB_template.left_over(wb, groups, roles, bins, 1, max_groups)
         end
-        return
+    end
+    AB_util.debug("AB_template.match: Final wb_dist total players: " .. AB_util.size_wb(groups))
+    if AutoBand.debugon then AB_util.print_wb(groups) end
+    return explicit, career_move
+end
+-- A per-group cap is useful only when the total divides evenly.
+local function spread_limits(bins, counts, n)
+    local roles = AB_const.ROLE_CATEGORIES
+    local tank, heal = roles[AB_const.TANK], roles[AB_const.HEALER]
+    local melee, ranged = roles[AB_const.MDPS], roles[AB_const.RDPS]
+    local function total(id)
+        local sum = bins[id] and #bins[id] or 0
+        for _, value in ipairs(counts[id]) do sum = sum + value end
+        return sum
+    end
+    local function cap(value)
+        if n > 0 and value > 0 and value % n == 0 then return value / n end
+    end
+    local tank_cap = cap(total(tank))
+    local heal_cap = cap(total(heal))
+    local dps_cap = cap(total(melee) + total(ranged))
+    if AutoBand.live_org_verbose then
+        AB_util.print("Spread Caps (ngrp=" .. n .. "): tank=" .. tostring(tank_cap) ..
+            ", heal=" .. tostring(heal_cap) .. ", dps=" .. tostring(dps_cap))
     end
 
-    local current_target_gid = initial_target_gid
-    AB_util.debug("left_over: Initial target G" .. current_target_gid .. ". Max group to fill up to is G" .. max_groups_to_fill_with_leftovers)
+    -- Return free slots after reserving the other roles, and whether the
+    -- current role is still below its own cap (used by the leader preference).
+    return function(role, gid, group)
+        local slots = AB_const.GROUP_SIZE - #group
+        local tanks, healers = counts[tank][gid], counts[heal][gid]
+        local dps = counts[melee][gid] + counts[ranged][gid]
+        if role ~= tank and tank_cap then slots = slots - math.max(0, tank_cap - tanks) end
+        if role ~= heal and heal_cap then slots = slots - math.max(0, heal_cap - healers) end
+        if role ~= melee and role ~= ranged and dps_cap then slots = slots - math.max(0, dps_cap - dps) end
+        if role == tank then return slots, not tank_cap or tanks < tank_cap end
+        if role == heal then return slots, not heal_cap or healers < heal_cap end
+        return slots, not dps_cap or dps < dps_cap
+    end
+end
 
-    local role_iteration_order = {1, 2, 3, 4} -- Example: Healer, Tank, MDPS, RDPS (can be adjusted)
+local function spread_target(role, n, order, groups, counts, space)
+    local gid = AB_template.find_min_groupid_strict(role, n, order, groups, counts)
+    if gid == -1 then return gid end
+    local slots, under_cap = space(role, gid, groups[gid])
+    -- The selected group already has the fewest tanks among groups with room.
+    -- If it is at the tank cap, no second search can find a lower count.
+    if AutoBand.live_org_verbose and role == AB_const.ROLE_CATEGORIES[AB_const.TANK] and not under_cap then
+        AB_util.print("Tank cap: no under-cap group found; keeping G" .. gid .. " (count=" .. counts[role][gid] .. ")")
+    end
+    if slots > 0 then return gid end
 
-    for _, role_id in ipairs(role_iteration_order) do
-        local bin_content = bins[role_id]
-        if bin_content then
-            local watchdog_bin = 0
-            while #bin_content > 0 do
-                watchdog_bin = watchdog_bin + 1
-                if watchdog_bin > (AB_const.GROUP_SIZE * max_groups_to_fill_with_leftovers) + 5 then
-                    AB_util.debug("left_over: Inner watchdog for role_id " .. role_id .. " on G" .. current_target_gid)
-                    break
-                end
-
-                if not wb_dist[current_target_gid] then wb_dist[current_target_gid] = {} end
-
-                if #wb_dist[current_target_gid] < AB_const.GROUP_SIZE then
-                    local player_entry = AB_template.pick_player_for_slot(bin_content, current_target_gid, wb_dist[current_target_gid], wb_dist) -- Pass current state
-                    if player_entry then
-                        -- Leader to G1 preference during leftovers as well
-                        local target_gid2 = current_target_gid
-                        local leader_name_pref3 = AutoBand and AutoBand.organizer_leader_name and tostring(AutoBand.organizer_leader_name) or nil
-                        if leader_name_pref3 and tostring(player_entry.name) == leader_name_pref3 and current_target_gid ~= 1 and wb_dist[1] and #wb_dist[1] < AB_const.GROUP_SIZE then
-                            target_gid2 = 1
-                        end
-                        table.insert(wb_dist[target_gid2], player_entry) -- Store the full player object
-                        table.insert(roles_not_taken[player_entry.role], target_gid2)
-                        if AutoBand.debugon then
-                            local name_str = player_entry.name and tostring(player_entry.name) or "UnknownName"
-                            local dist_tag = nil
-                            if AB_org and AB_org.is_distance_sort_active and AB_org._distance_phase then
-                                if AB_org._distance_phase == 'far' then dist_tag = '[dist:far] ' elseif AB_org._distance_phase == 'close' then dist_tag = '[dist:close] ' end
-                            end
-                            AB_util.print((dist_tag or '') .. "Leftover placed: " .. name_str .. " (Role: " .. player_entry.role .. ") in G" .. current_target_gid)
-                        end
-                    else
-                        AB_util.debug("left_over: pick_player_for_slot returned nil for role_id " .. role_id .. " targeting G" .. current_target_gid .. ". Bin size: " .. #bin_content .. ". Trying next role or group.")
-                        break
-                    end
-                else
-                    local next_gid_found_within_limit = false
-                    if current_target_gid < max_groups_to_fill_with_leftovers then
-                        for next_g = current_target_gid + 1, max_groups_to_fill_with_leftovers do
-                            if not wb_dist[next_g] then wb_dist[next_g] = {} end
-                            if #wb_dist[next_g] < AB_const.GROUP_SIZE then
-                                current_target_gid = next_g
-                                next_gid_found_within_limit = true
-                                AB_util.debug("left_over: Switched to next allowed group G" .. current_target_gid)
-                                break
-                            end
-                        end
-                    end
-
-                    if not next_gid_found_within_limit then
-                        AB_util.debug("left_over: All allowed groups (G" .. initial_target_gid .. " to G" .. max_groups_to_fill_with_leftovers .. ") are full or cannot place current role. Players in this bin ("..role_id.."): " .. #bin_content)
-                        break
-                    end
-                end
+    -- Keep the initial fullness order on exact ties. Opening a group outside
+    -- the primary set here could strand a single player.
+    local alt, lowest, smallest
+    for i = 1, math.min(n, #order) do
+        local id = order[i].id
+        local group = groups[id]
+        if group and space(role, id, group) > 0 then
+            local count = counts[role][id]
+            if not alt or count < lowest or (count == lowest and #group < smallest) then
+                alt, lowest, smallest = id, count, #group
             end
         end
     end
-    AB_util.debug("left_over: Finished processing leftovers.")
+    if AutoBand.live_org_verbose then
+        AB_util.print(alt and ("Reserve caps: redirect role " .. role .. " from G" .. gid .. " to G" .. alt)
+            or ("Reserve caps: no safe group found; using G" .. gid))
+    end
+    return alt or gid
+end
+
+local function distribute(groups, roles_taken, bins, counts, n, order, limit, spread)
+    if not limit or limit <= 0 then return end
+    local space = spread and spread_limits(bins, counts, n)
+    local focus = AB_const.ROLE_CATEGORIES[AutoBand.saved.org_algo_role]
+    local leader = AutoBand.organizer_leader_name
+    local placed = 0
+    -- A round visits healer, tank, mDPS and rDPS once each.
+    while placed < limit do
+        local before = placed
+        for role = 1, 4 do
+            if placed >= limit then break end
+            local bin = bins[role]
+            if bin and #bin > 0 then
+                local gid
+                if spread then
+                    gid = spread_target(role, n, order, groups, counts, space)
+                elseif role == focus then
+                    gid = AB_template.find_min_groupid_strict(role, n, order, groups, counts)
+                else
+                    gid = AB_template.find_max_groupid_strict(role, n, order, groups, counts)
+                end
+                if gid == -1 then return end
+                local player = AB_template.pick_player_for_slot(bin, gid, groups[gid], groups)
+                if player then
+                    if spread and leader and gid ~= 1 and groups[1] and tostring(player.name) == tostring(leader) then
+                        local slots, under_cap = space(role, 1, groups[1])
+                        if slots > 0 and under_cap then gid = 1 end
+                    end
+                    table.insert(groups[gid], player)
+                    if roles_taken then table.insert(roles_taken[player.role], gid) end
+                    counts[role][gid] = counts[role][gid] + 1
+                    placed = placed + 1
+                end
+            end
+        end
+        if placed == before then break end
+    end
+    if AutoBand.debugon then
+        local mode = spread and "spread" or "aggregate"
+        AB_util.debug("from_bins_" .. mode .. ": Finished. Players placed in this phase: " .. placed .. " (target: " .. limit .. ")")
+    end
+end
+
+function AB_template.from_bins_spread(_wb, groups, roles, bins, counts, n, order, limit)
+    distribute(groups, roles, bins, counts, n, order, limit, true)
+end
+
+function AB_template.from_bins_aggregate(_wb, groups, roles, bins, counts, n, order, limit)
+    distribute(groups, roles, bins, counts, n, order, limit, false)
+end
+
+function AB_template.left_over(_wb, groups, roles, bins, first, last)
+    if not first or first < 1 or not last or last < 1 then return end
+    -- A sparse layout may select an empty group beyond the nominal count.
+    -- Fill that group, but do not advance past it.
+    last = math.max(first, last)
+    local gid = first
+    local leader = AutoBand.organizer_leader_name
+    for role = 1, 4 do
+        local bin = bins[role]
+        while bin and #bin > 0 do
+            -- Every successful pick consumes a player. A full group can only
+            -- advance the cursor, never reopen a previous distance bucket.
+            while gid <= last and groups[gid] and #groups[gid] >= AB_const.GROUP_SIZE do gid = gid + 1 end
+            if gid > last then return end
+            groups[gid] = groups[gid] or {}
+            local player = AB_template.pick_player_for_slot(bin, gid, groups[gid], groups)
+            if not player then break end
+            local target = gid
+            if leader and tostring(player.name) == tostring(leader) and groups[1] and #groups[1] < AB_const.GROUP_SIZE then
+                target = 1
+            end
+            table.insert(groups[target], player)
+            if roles then table.insert(roles[player.role], target) end
+            if AutoBand.debugon then
+                local phase = AB_org and AB_org.is_distance_sort_active and AB_org._distance_phase
+                local tag = phase and ("[dist:" .. phase .. "] ") or ""
+                AB_util.print(tag .. "Leftover placed: " .. tostring(player.name) .. " (Role: " .. player.role .. ") in G" .. target)
+            end
+        end
+    end
 end

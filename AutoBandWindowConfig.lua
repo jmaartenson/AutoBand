@@ -1,5 +1,4 @@
--- AutoBand Config tab: composition checks (Auto enforce, DPS split, alt-spec, rank,
--- backfill), auto-kick, social priority and chat output (prefix and colours).
+-- Shared controls for Roles & ranks, Members, Chat & PMs and the native Config tabs.
 AutoBandWindowConfig = {}
 
 AutoBandWindowConfig.name = "AutoBandWindowConfigTab"
@@ -25,7 +24,7 @@ local function social_modes()
     }
 end
 
--- Social priority modes cycle (as before).
+-- Social priority modes cycle.
 local function step_social_mode(mode, delta)
     mode = AutoBand.normalize_social_priority_mode(mode, AB_const.SOCIAL_PRIORITY_MODE_OFF)
     local modes = social_modes()
@@ -114,7 +113,7 @@ end
 
 -- Raising a requirement above 40 needs usable CSV; lowering one (including a stale
 -- RR70 -> RR65) and turning enforcement off always work, so nothing is trapped.
--- The UI clamps at 1 and the maximum (the old buttons wrapped around).
+-- The rank controls stop at the first and last rank.
 local function rr_increase_possible(current)
     current = normalize_rank(current)
     if current >= AB_const.MAXIMUM_RANK then
@@ -220,7 +219,7 @@ end
 local RANK_PLUS = { min_rank_tank = "ButtonPlusRank", min_rank_healer = "ButtonPlusHealerRank", min_rank_dps = "ButtonPlusDpsRank" }
 local RANK_MINUS = { min_rank_tank = "ButtonMinusRank", min_rank_healer = "ButtonMinusHealerRank", min_rank_dps = "ButtonMinusDpsRank" }
 
-local function refresh_ranks()
+function AutoBandWindowConfig.refresh_min_rank()
     local ranks = rank_fields()
     for field, button in pairs(RANK_PLUS) do
         ButtonSetDisabledFlag(P .. button, rr_increase_possible(ranks[field]) ~= true)
@@ -234,7 +233,6 @@ local function refresh_ranks()
         "MinDpsRankValueLabel" }, saved("autokick_low_rank_enabled"),
         { "ButtonPlusRank", "ButtonMinusRank", "ButtonPlusHealerRank", "ButtonMinusHealerRank", "ButtonPlusDpsRank", "ButtonMinusDpsRank" })
 end
-AutoBandWindowConfig.refresh_min_rank = refresh_ranks
 
 local function should_show_common_race_names()
     return AutoBand.raceDetermined == true and type(AB_const.RaceSupportsCommonNames) == "function" and
@@ -405,7 +403,7 @@ local function draw_prefix_preview()
     -- on the body label, so trailing glyph spacing cannot open a gap before the close
     -- part; the close width is measured once per font. An empty body gives 0.
     local text_name = P .. "PrefixPreviewLabel"
-    -- The temporary text includes the closing bracket and can exceed the old draft's width.
+    -- Measure the closing bracket with the draft so both fit.
     WindowSetDimensions(text_name, PREVIEW_SLOT, PREVIEW_H)
     local function measure_parts(font)
         apply_preview_font(font)
@@ -435,8 +433,7 @@ local function draw_prefix_preview()
         end
         return ow + tw + cw, tw
     end
-    -- normal font when it fits; long guild names step down to small, then tiny (the
-    -- client's 24-character guild names fit in small; tiny covers longer old names)
+    -- Choose the largest font that fits the full guild name.
     local total, text_w = measure_parts(NORMAL_FONT)
     if prefix_preview_guild and total > PREVIEW_SLOT then
         total, text_w = measure_parts(SMALL_FONT)
@@ -461,9 +458,12 @@ local function refresh_prefix_preview()
     end
 end
 
+local loaded_prefix
 local function refresh_prefix_box(force)
-    if force then
-        C.set_edit(P .. "PrefixEditBox", AutoBand.saved.prefix_text or AB_const.DEFAULT_PREFIX_TEXT)
+    local prefix = AutoBand.saved.prefix_text or AB_const.DEFAULT_PREFIX_TEXT
+    if force or loaded_prefix ~= prefix then
+        loaded_prefix = prefix
+        C.set_edit(P .. "PrefixEditBox", prefix)
     end
     refresh_prefix_preview()
 end
@@ -514,7 +514,7 @@ function AutoBandWindowConfig.Refresh(opts)
     C.enable_check(P .. "ExcludeRealmHealerAltSpecCheckBox", P .. "ExcludeRealmHealerAltSpecLabel", saved("alt_speccheck_enabled"))
     C.label(P .. "BWSorcAsMDPSLabel", AB_const.GetBWSorcAsMDPSLabel(), C.TEXT)
     C.check(P .. "BWSorcAsMDPSCheckBox", saved("bw_sorc_as_mdps"))
-    refresh_ranks()
+    AutoBandWindowConfig.refresh_min_rank()
     C.check(P .. "BackFillCheckBox", saved("backfill_enabled"))
     C.check(P .. "BackFillNoHeadsUpsCheckBox", saved("backfill_no_headsups_enabled"))
     C.check(P .. "KickIgnoreCheckBox", saved("autokick_ignorelist_enabled"))
@@ -561,7 +561,7 @@ function AutoBandWindowConfig.Initialize()
 end
 
 function AutoBandWindowConfig.Show()
-    AutoBandWindowConfig.Refresh({ prefix_text_changed = true })
+    AutoBandWindowConfig.Refresh()
     WindowSetShowing(P, true)
 end
 

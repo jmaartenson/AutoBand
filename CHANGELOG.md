@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.9.97] - 2027-01-01 - Wholdar
+
+### Added
+- Slots in Templates now show role or career icons. Off-spec careers have a DPS marker over the icon.
+- In Templates, you can now choose **DPS** to let either melee or ranged DPS fill a slot.
+
+### Changed
+- The right-click menu in Templates uses short career names and lists DPS specs separately.
+- Bright Wizards and Sorcerers fill their reserved template slots whether you count them as mDPS or rDPS.
+- In both legacy themes, **Career slots** moved from More to Templates.
+- Aligned the sidebar checkboxes and grouped **Pause while solo** with **Warband features** and **Block AutoBand PMs** in both legacy themes.
+- Realm ranks, population stats and the online monitor keep updating with **Pause solo** on.
+- When warband members change groups, Arrivals only redraws the fields that changed.
+- AutoBand reads the guild roster once when several guild updates arrive together.
+
+### Fixed
+- Fixed `/ab org` leaving members out of the group plan when a template had empty slots.
+- Before kicking someone to make room for a missing role, AutoBand rechecks the warband roster and role caps.
+- Fixed lost edits to the chat prefix, PM limit and sorting distance when switching tabs or themes.
+- AutoBand now disables auto-kick if you become warband leader while zoning with **Pause solo** on.
+- The More and Arrivals windows stay on screen when you resize the game window.
+
+## [0.9.96] - 2027-01-01 - Emissary
+
+- Restored the README and changelog to the addon package.
+
+## [0.9.95] - 2027-01-01 - Emissary
+
+### Added
+- Added the **Pause solo** checkbox. AutoBand stays active while solo by default. Use `/ab solo on|off|status` to change or inspect the setting.
+
+### Changed
+- Combine repeated Arrivals and action-button display refreshes on the next UI update. Roster and leadership safeguards still run for each event.
+- Keep the map icon available while paused so solo mode can be enabled again.
+
 ## [0.9.94] - 2026-12-31 - Wholdar
 
 ### Added

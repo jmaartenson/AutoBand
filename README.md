@@ -15,7 +15,9 @@ In either legacy layout, use **Tools** and **Manual Search**.
 
 Click **Theme** to change the look. Blood & Iron, Wildwood and Moonrise use the sidebar.
 **Legacy** brings back the four tabs from 0.9.84. **Old Legacy** has the three tabs from 0.9.82.
-Both have a **More** button in the title bar for newer settings, including the recruitment editor and career slots.
+Both have a **More** button in the title bar for newer settings, including the recruitment editor.
+
+Tick **Pause solo** to pause warband features until you join a party or warband. Realm ranks, population stats and the online monitor keep updating. To resume while solo, click the AutoBand icon or type `/ab solo on`.
 
 To run `/ab org` from the AutoBand icon, tick **Left-click to organize** under **Role spread** or **More**.
 Right-click the icon and choose **Open AutoBand Window** to get back to settings.
@@ -28,8 +30,9 @@ It's on **Warband** in the sidebar, **Tools** in Legacy and **More** in Old Lega
 In **Recruitment**, choose a preset or write your own recruitment message. Hover over any tag to see what it does.
 You can preview your message at the bottom of the page.
 
-Tick **Career slots** in **Templates** or **More**. Right-click a slot in the template to reserve it for a specific career.
-You can mix roles and careers in the same warband.
+Tick **Career slots** in **Templates**. Right-click a slot to pick a career or its DPS variant.
+You can mix roles and careers in the same warband. Use **DPS** for either type, or pick **mDPS** or **rDPS**.
+Hover over a career icon to see its full name and role.
 
 If AutoBand's tells trigger mutes, enable Block PMs or use `/ab nopm on`. `/ab nopm off` allows them again.
 

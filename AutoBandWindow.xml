@@ -140,7 +140,7 @@
             </FullResizeImage>
             <FullResizeImage name="$parentGlobalStripSeparator" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background">
                 <Size><AbsPoint x="168" y="1" /></Size>
-                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="520" /></Anchor></Anchors>
+                <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="12" y="493" /></Anchor></Anchors>
                 <TintColor r="112" g="83" b="55" />
             </FullResizeImage>
             <Window name="$parentTabs">
@@ -237,11 +237,28 @@
                     </Button>
                 </Windows>
             </Window>
-            <!-- Global strip: visible on every tab -->
+            <!-- Old Legacy moves these switches into More. -->
+            <Button name="$parentPauseSoloCheckBox" inherits="EA_Button_DefaultCheckBox">
+                <Anchors><Anchor point="topleft" relativePoint="topleft" relativeTo="$parent"><AbsPoint x="22" y="506" /></Anchor></Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnPauseSoloCheckBox" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindow.OnPauseSoloMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnStripMouseOverEnd" />
+                </EventHandlers>
+            </Button>
+            <Label name="$parentPauseSoloLabel" inherits="EA_Label_DefaultText" font="font_clear_small_bold" textalign="left" wordwrap="false" handleinput="true">
+                <Size><AbsPoint x="124" y="26" /></Size>
+                <Anchors><Anchor point="topleft" relativePoint="topleft" relativeTo="$parent"><AbsPoint x="50" y="509" /></Anchor></Anchors>
+                <EventHandlers>
+                    <EventHandler event="OnLButtonUp" function="AutoBandWindow.OnClickPauseSoloLabel" />
+                    <EventHandler event="OnMouseOver" function="AutoBandWindow.OnPauseSoloMouseOver" />
+                    <EventHandler event="OnMouseOverEnd" function="AutoBandWindow.OnStripMouseOverEnd" />
+                </EventHandlers>
+            </Label>
             <Button name="$parentPmBlockCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="22" y="578" />
+                        <AbsPoint x="22" y="586" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -256,7 +273,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="50" y="581" />
+                        <AbsPoint x="50" y="589" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -268,7 +285,7 @@
             <Button name="$parentWarbandCheckBox" inherits="EA_Button_DefaultCheckBox">
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="22" y="538" />
+                        <AbsPoint x="22" y="546" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -283,7 +300,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="50" y="541" />
+                        <AbsPoint x="50" y="549" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>

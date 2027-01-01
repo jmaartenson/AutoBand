@@ -235,40 +235,16 @@ local function colored_map_campaign_label(zone_id)
     return color_text(label, WBLeaders.zone_color), true
 end
 
-local function normalized_positive_rank(value)
+local function integer_in_range(value, minimum, maximum)
     local n = tonumber(value)
-    if n == nil then
-        return nil
-    end
+    if not n then return nil end
     n = math.floor(n)
-    if n <= 0 then
-        return nil
-    end
-    return n
-end
-
-local function normalized_nonnegative_rank(value)
-    local n = tonumber(value)
-    if n == nil then
-        return nil
-    end
-    n = math.floor(n)
-    if n < 0 then
-        return nil
-    end
+    if n < minimum or (maximum and n > maximum) then return nil end
     return n
 end
 
 local function normalized_min_members(value)
-    local n = tonumber(value)
-    if n == nil then
-        return nil
-    end
-    n = math.floor(n)
-    if n < WBLeaders.min_members_floor or n > WBLeaders.min_members_ceiling then
-        return nil
-    end
-    return n
+    return integer_in_range(value, WBLeaders.min_members_floor, WBLeaders.min_members_ceiling)
 end
 
 local function current_player_cr()
@@ -276,18 +252,7 @@ local function current_player_cr()
         return nil
     end
     local player = GameData.Player
-    return normalized_positive_rank(player.level or player.careerRank or player.rank or player.m_level)
-end
-
-local function current_uptime_seconds()
-    if type(GetGameTime) ~= "function" then
-        return nil
-    end
-    local ok_time, uptime = pcall(GetGameTime)
-    if not ok_time then
-        return nil
-    end
-    return normalized_nonnegative_rank(uptime)
+    return integer_in_range(player.level or player.careerRank or player.rank or player.m_level, 1)
 end
 
 function WBLeaders.GetMinMembers()
@@ -330,87 +295,33 @@ local function is_tracked_open_leader(key)
     return key and ensure_tracked_open_leaders()[key] == true
 end
 
-local function row_leader_cr(row)
-    if type(row) ~= "table" then
-        return nil
-    end
-
-    local direct = normalized_positive_rank(row.leaderLevel or row.leaderRank or row.level or row.rank or row.m_level)
-    if direct then
-        return direct
-    end
-
-    local leader_key = normalize_name(row.leaderName or row.name)
-    if not leader_key or type(row.Group) ~= "table" then
-        return nil
-    end
-
-    for i = 1, #row.Group do
-        local member = row.Group[i]
-        if type(member) == "table" then
-            local member_key = normalize_name(member.m_memberName or member.name)
-            if member_key and member_key == leader_key then
-                return normalized_positive_rank(member.m_level or member.level or member.rank)
-            end
+local function member_by_key(row, key)
+    if not key or type(row) ~= "table" or type(row.Group) ~= "table" then return nil end
+    for _, member in ipairs(row.Group) do
+        if type(member) == "table" and normalize_name(member.m_memberName or member.name) == key then
+            return member
         end
     end
-    return nil
 end
 
-local function normalized_career_line(value)
-    local n = tonumber(value)
-    if n == nil then
-        return nil
-    end
-    n = math.floor(n)
-    if n <= 0 then
-        return nil
-    end
-    return n
+local function row_leader_cr(row)
+    if type(row) ~= "table" then return nil end
+    local rank = integer_in_range(row.leaderLevel or row.leaderRank or row.level or row.rank or row.m_level, 1)
+    if rank then return rank end
+    local leader = member_by_key(row, normalize_name(row.leaderName or row.name))
+    if leader then return integer_in_range(leader.m_level or leader.level or leader.rank, 1) end
 end
 
 local function row_leader_career_line(row)
-    if type(row) ~= "table" then
-        return nil
-    end
-
-    local direct = normalized_career_line(row.leaderCareer or row.leaderCareerLine or row.careerLine or row.career)
-    if direct then
-        return direct
-    end
-
-    local leader_key = normalize_name(row.leaderName or row.name)
-    if not leader_key or type(row.Group) ~= "table" then
-        return nil
-    end
-
-    for i = 1, #row.Group do
-        local member = row.Group[i]
-        if type(member) == "table" then
-            local member_key = normalize_name(member.m_memberName or member.name)
-            if member_key and member_key == leader_key then
-                return normalized_career_line(member.m_careerLine or member.careerLine or member.career)
-            end
-        end
-    end
-    return nil
+    if type(row) ~= "table" then return nil end
+    local career = integer_in_range(row.leaderCareer or row.leaderCareerLine or row.careerLine or row.career, 1)
+    if career then return career end
+    local leader = member_by_key(row, normalize_name(row.leaderName or row.name))
+    if leader then return integer_in_range(leader.m_careerLine or leader.careerLine or leader.career, 1) end
 end
 
-local function row_group_contains_key(row, wanted_key)
-    if not wanted_key or type(row) ~= "table" or type(row.Group) ~= "table" then
-        return false
-    end
-
-    for i = 1, #row.Group do
-        local member = row.Group[i]
-        if type(member) == "table" then
-            local member_key = normalize_name(member.m_memberName or member.name)
-            if member_key and member_key == wanted_key then
-                return true
-            end
-        end
-    end
-    return false
+local function row_group_contains_key(row, key)
+    return member_by_key(row, key) ~= nil
 end
 
 local function row_group_contains_leader(row)
@@ -706,14 +617,14 @@ local function remove_entry(results, key)
 end
 
 local function merge_entry_cr(entry, value)
-    local cr = normalized_positive_rank(value)
+    local cr = integer_in_range(value, 1)
     if cr and entry.leader_cr == nil then
         entry.leader_cr = cr
     end
 end
 
 local function merge_entry_rr(entry, value)
-    local rr = normalized_nonnegative_rank(value)
+    local rr = integer_in_range(value, 0)
     if rr and entry.leader_rr == nil then
         entry.leader_rr = rr
     end
@@ -727,7 +638,7 @@ local function merge_entry_crown(entry, crown_icon)
 end
 
 local function merge_entry_career(entry, career_line, career_icon)
-    local line = normalized_career_line(career_line)
+    local line = integer_in_range(career_line, 1)
     if line and entry.career_line == nil then
         entry.career_line = line
     end
@@ -1042,11 +953,11 @@ local function debug_member_text(member, index)
     end
 
     local text = tostring(index) .. ":" .. debug_value(member.m_memberName or member.name)
-    local cr = normalized_positive_rank(member.m_level or member.level or member.rank)
+    local cr = integer_in_range(member.m_level or member.level or member.rank, 1)
     if cr then
         text = text .. " CR" .. tostring(cr)
     end
-    local career_line = normalized_career_line(member.m_careerLine or member.careerLine or member.career)
+    local career_line = integer_in_range(member.m_careerLine or member.careerLine or member.career, 1)
     if career_line then
         text = text .. " CL" .. tostring(career_line)
     end
@@ -1295,7 +1206,6 @@ function WBLeaders.Collect(opts)
         open_min_filtered = 0,
         map_matches = 0,
         manual_matches = 0,
-        collected_uptime_s = nil,
         refresh_requested = false,
         refresh_status = nil,
         low_cr_filter_enabled = (current_player_cr() or 0) >= 16,
@@ -1326,7 +1236,6 @@ function WBLeaders.Collect(opts)
         return an < bn
     end)
 
-    results.collected_uptime_s = current_uptime_seconds()
     WBLeaders.last_results = results
     WBLeaders.last_entries = results.entries
     WBLeaders.last_by_key = results.by_key
@@ -1349,7 +1258,7 @@ function WBLeaders.IsKnownLeader(name_raw)
         return true
     end
 
-    local last_results = WBLeaders.last_results
+    local last_results = WBLeaders.GetLastResults()
     return type(last_results) == "table" and
         type(last_results.by_key) == "table" and
         last_results.by_key[key] ~= nil
@@ -1847,7 +1756,7 @@ local function start_refresh(pending)
         end
     end
     pending.cached_only = #pending.listeners == 0
-    WBLeaders.last_refresh_request_s = current_uptime_seconds()
+    WBLeaders.last_refresh_request_s = AutoBand.get_uptime_seconds()
     local nearby = request_open_party_refresh()
     local world = request_world_refresh()
     pending.requested = nearby or world
@@ -1932,7 +1841,7 @@ function WBLeaders.Refresh(opts)
         previous_results = WBLeaders.last_results
     }
     WBLeaders.pending_refresh = pending
-    local now = current_uptime_seconds()
+    local now = AutoBand.get_uptime_seconds()
     local previous = WBLeaders.last_refresh_request_s
     if now and previous and now >= previous and now - previous < REFRESH_INTERVAL then
         pending.delay = REFRESH_INTERVAL - (now - previous)

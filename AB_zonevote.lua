@@ -18,12 +18,11 @@ AutoBand.zone_vote_config = {
     },
 }
 
--- SoR 2.0 keeps its live zones private. Observe Chat independently: claiming
--- SOR_STATUS/SOR_F in ror_PacketHandling would take packets away from SoR.
--- The older client still supplies OpenZones/KEEP_IDs; leave that path intact.
+-- Observe zone events independently when SoR does not expose OpenZones.
+-- Registering SOR_STATUS/SOR_F would take packets away from SoR.
 local zonevote_sor_zones = {}
 local zonevote_sor_time = 0
-local ZONEVOTE_SOR_LIFETIME = 10 -- RoR_SoR 2.0.0 ZONE_LIFETIME.
+local ZONEVOTE_SOR_LIFETIME = 10 -- Match the SoR zone lifetime.
 
 local function zonevote_legacy_sor()
     return type(RoR_SoR) == "table" and type(RoR_SoR.OpenZones) == "table"
@@ -117,7 +116,7 @@ local function zonevote_sor_packet(text)
 end
 
 function AutoBand.OnZoneVoteChatLogUpdated(update_type, filter_type)
-    if not AutoBand.is_warband_enabled() or zonevote_legacy_sor() then return end
+    if AutoBand.solo_paused or not AutoBand.is_warband_enabled() or zonevote_legacy_sor() then return end
     if not (SystemData and SystemData.TextLogUpdate and SystemData.ChatLogFilters)
         or update_type ~= SystemData.TextLogUpdate.ADDED
         or filter_type ~= SystemData.ChatLogFilters.CHANNEL_9 then return end
@@ -478,6 +477,7 @@ local function zonevote_truthy_flag(value)
 end
 
 function AutoBand.zonevote_send_warband_message(message)
+    if AutoBand.solo_paused then return false end
     local text = AutoBand.zonevote_to_plain_text(message)
     local trace_enabled = AutoBand.zonevote_debug_enabled == true
     local kind = trace_enabled and zonevote_message_kind(text) or nil
@@ -608,31 +608,25 @@ function AutoBand.zonevote_build_reminder_warband_text()
     return "ZoneVote reminder: halfway through. Please vote if you haven't yet."
 end
 
-function AutoBand.zonevote_build_result_warband_text()
-    local answers = AutoBand.zonevote_result_answers or {}
-    local counts = {}
-    if type(ror_votewindow) == "table" and type(ror_votewindow.Player_Choices) == "table" then
-        counts = ror_votewindow.Player_Choices
-    end
-    local pending_local_choice = nil
-    if AutoBand.zonevote_local_choice_pending() == true then
-        pending_local_choice = tonumber(AutoBand.zonevote_local_pending_choice)
-    end
-
-    local pieces = {}
-    for index, answer in ipairs(answers) do
+-- Include a pending local choice until the server echoes it.
+local function append_vote_totals(lines, format_name)
+    local counts = type(ror_votewindow) == "table" and ror_votewindow.Player_Choices
+    if type(counts) ~= "table" then counts = {} end
+    local pending = AutoBand.zonevote_local_choice_pending() and tonumber(AutoBand.zonevote_local_pending_choice)
+    for index, answer in ipairs(AutoBand.zonevote_result_answers or {}) do
         local count = tonumber(counts[index]) or 0
-        if pending_local_choice == index then
-            count = count + 1
-        end
+        if pending == index then count = count + 1 end
         if count > 0 then
-            pieces[#pieces + 1] = AutoBand.zonevote_to_plain_text(answer and answer.Name or ("Choice " .. tostring(index))) .. " = " .. tostring(count)
+            local name = answer and answer.Name or ("Choice " .. tostring(index))
+            lines[#lines + 1] = format_name(name) .. " = " .. tostring(count)
         end
     end
+end
 
-    if #pieces == 0 then
-        return "ZoneVote results: No votes."
-    end
+function AutoBand.zonevote_build_result_warband_text()
+    local pieces = {}
+    append_vote_totals(pieces, AutoBand.zonevote_to_plain_text)
+    if #pieces == 0 then return "ZoneVote results: No votes." end
     return "ZoneVote results: " .. table.concat(pieces, "; ")
 end
 
@@ -1174,6 +1168,7 @@ function AutoBand.zonevote_apply_answer_vote_fallback(player_id, choice, count_b
 end
 
 function AutoBand.zonevote_send_selected_choice()
+    if AutoBand.solo_paused then return false end
     if AutoBand.zonevote_current_title_matches_result_table() ~= true then
         zonevote_debug("SelectChoice not handled by ZoneVote; falling back to stock")
         return false
@@ -1325,32 +1320,8 @@ function AutoBand.zonevote_build_result_announcement_text()
         AutoBand.zonevote_sanitize_alert_field(AutoBand.zonevote_result_title or AutoBand.get_zonevote_title()),
         "Results",
     }
-    local answers = AutoBand.zonevote_result_answers or {}
-    local counts = {}
-    if type(ror_votewindow) == "table" and type(ror_votewindow.Player_Choices) == "table" then
-        counts = ror_votewindow.Player_Choices
-    end
-    local pending_local_choice = nil
-    if AutoBand.zonevote_local_choice_pending() == true then
-        pending_local_choice = tonumber(AutoBand.zonevote_local_pending_choice)
-    end
-
-    local any_votes = false
-    for index, answer in ipairs(answers) do
-        local count = tonumber(counts[index]) or 0
-        if pending_local_choice == index then
-            count = count + 1
-        end
-        if count > 0 then
-            lines[#lines + 1] = AutoBand.zonevote_sanitize_alert_field(answer and answer.Name or ("Choice " .. tostring(index))) .. " = " .. tostring(count)
-            any_votes = true
-        end
-    end
-
-    if any_votes ~= true then
-        lines[#lines + 1] = "No votes"
-    end
-
+    append_vote_totals(lines, AutoBand.zonevote_sanitize_alert_field)
+    if #lines == 2 then lines[#lines + 1] = "No votes" end
     return table.concat(lines, "\n")
 end
 
@@ -1374,6 +1345,7 @@ function AutoBand.zonevote_build_choice_tooltip_text()
 end
 
 function AutoBand.zonevote_choice_combo_tooltip()
+    if AutoBand.solo_paused then return end
     if AutoBand.zonevote_current_title_matches_result_table() ~= true then
         return
     end
@@ -1430,6 +1402,7 @@ function AutoBand.zonevote_install_choice_tooltip_hook()
 end
 
 function AutoBand.zonevote_send_result_announcement()
+    if AutoBand.solo_paused then return false end
     if AutoBand.zonevote_current_title_matches_result_table() ~= true then
         return false
     end
@@ -1476,6 +1449,7 @@ function AutoBand.zonevote_install_local_choice_hooks()
         ror_votewindow.AutoBandZoneVoteOriginalAnswerVote = ror_votewindow.AnswerVote
         ror_votewindow.AutoBandZoneVoteAnswerVoteHooked = true
         ror_votewindow.AnswerVote = function(player_id, choice)
+            if AutoBand.solo_paused then return ror_votewindow.AutoBandZoneVoteOriginalAnswerVote(player_id, choice) end
             local count_before = AutoBand.zonevote_get_choice_count(choice)
             local total_before = AutoBand.zonevote_get_total_votes_casted()
             local result = ror_votewindow.AutoBandZoneVoteOriginalAnswerVote(player_id, choice)
@@ -1503,6 +1477,7 @@ function AutoBand.zonevote_install_result_close_hook()
     ror_votewindow.AutoBandZoneVoteOriginalClose = ror_votewindow.Close
     ror_votewindow.AutoBandZoneVoteCloseHooked = true
     ror_votewindow.Close = function(stats)
+        if AutoBand.solo_paused then return ror_votewindow.AutoBandZoneVoteOriginalClose(stats) end
         if type(AutoBand.zonevote_close_locally_after_warband_leave) == "function"
             and AutoBand.zonevote_close_locally_after_warband_leave() == true
         then

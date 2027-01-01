@@ -1,13 +1,8 @@
 -- AB_stats_commands.lua
 -- /ab stats command surface.
 
-if type(AutoBand) ~= "table" then
-    AutoBand = {}
-end
-
-local stats_module = AutoBand._realmstats_module or {}
-local stats_const = stats_module.const or {}
-local stats_fn = stats_module.fn or {}
+local stats_const = AutoBand._realmstats_module.const
+local stats_fn = AutoBand._realmstats_module.fn
 
 local REALMSTATS_SHIFT_THRESHOLD_MIN_PERCENT = stats_const.REALMSTATS_SHIFT_THRESHOLD_MIN_PERCENT or 0
 local REALMSTATS_SHIFT_THRESHOLD_MAX_PERCENT = stats_const.REALMSTATS_SHIFT_THRESHOLD_MAX_PERCENT or 100
@@ -23,81 +18,8 @@ local realmstats_is_threshold_action = stats_fn.realmstats_is_threshold_action
 local normalize_realmstats_breakdown_tier = stats_fn.normalize_realmstats_breakdown_tier
 local realmstats_breakdown_usage = stats_fn.realmstats_breakdown_usage
 local realmstats_show_career_breakdown = stats_fn.realmstats_show_career_breakdown
-local realmstats_get_report_uptime_seconds = stats_fn.realmstats_get_report_uptime_seconds
 local realmstats_print_snapshot = stats_fn.realmstats_print_snapshot
 local realmstats_print_delta_report = stats_fn.realmstats_print_delta_report
-
-if type(parse_first_number) ~= "function" then
-    parse_first_number = function(raw)
-        return tonumber(raw)
-    end
-end
-if type(clamp_realmstats_shift_threshold_percent) ~= "function" then
-    clamp_realmstats_shift_threshold_percent = function(value)
-        local number = tonumber(value)
-        if not number then
-            return nil
-        end
-        if number < REALMSTATS_SHIFT_THRESHOLD_MIN_PERCENT then
-            number = REALMSTATS_SHIFT_THRESHOLD_MIN_PERCENT
-        elseif number > REALMSTATS_SHIFT_THRESHOLD_MAX_PERCENT then
-            number = REALMSTATS_SHIFT_THRESHOLD_MAX_PERCENT
-        end
-        return number
-    end
-end
-if type(realmstats_reset_startup_runtime) ~= "function" then
-    realmstats_reset_startup_runtime = function(_announced) end
-end
-if type(realmstats_copy_snapshot) ~= "function" then
-    realmstats_copy_snapshot = function(snapshot)
-        return snapshot
-    end
-end
-if type(realmstats_get_shift_threshold_percent) ~= "function" then
-    realmstats_get_shift_threshold_percent = function()
-        return 2
-    end
-end
-if type(realmstats_format_threshold_percent) ~= "function" then
-    realmstats_format_threshold_percent = function(value)
-        return tostring(value or 2) .. "%"
-    end
-end
-if type(realmstats_is_threshold_action) ~= "function" then
-    realmstats_is_threshold_action = function(action)
-        return action == "threshold" or action == "thres" or action == "thresh" or action == "diff"
-    end
-end
-if type(normalize_realmstats_breakdown_tier) ~= "function" then
-    normalize_realmstats_breakdown_tier = function(_raw)
-        return nil, nil
-    end
-end
-if type(realmstats_breakdown_usage) ~= "function" then
-    realmstats_breakdown_usage = function()
-        AB_util.print("Usage: /ab stats breakdown [tAll|t1|t2t3|t2+|t4|rr60|rr80] [detailed]")
-    end
-end
-if type(realmstats_show_career_breakdown) ~= "function" then
-    realmstats_show_career_breakdown = function(_tier_key, _tier_label, _show_careers)
-        AB_util.print("[Error] Realm stats breakdown unavailable in this build.")
-        return false
-    end
-end
-if type(realmstats_get_report_uptime_seconds) ~= "function" then
-    realmstats_get_report_uptime_seconds = function()
-        return nil
-    end
-end
-if type(realmstats_print_snapshot) ~= "function" then
-    realmstats_print_snapshot = function(_snapshot, _opts) end
-end
-if type(realmstats_print_delta_report) ~= "function" then
-    realmstats_print_delta_report = function(_current, _previous, _opts)
-        return false
-    end
-end
 
 local function realmstats_try_forced_refresh_for_missing_snapshot()
     if type(AutoBand.refresh_realmrank_cache) ~= "function" then
@@ -160,11 +82,8 @@ local function realmstats_show_current_snapshot(show_info)
     return true
 end
 
--- Realm stats monitor switch for the settings UI (and /ab stats disable while the
--- CSV is unavailable). Turning it off always works and clears the automatic
--- baseline. Turning it on is refused before any activation unless the cached CSV is
--- usable now (peek_realmstats_availability never loads the CSV); the baseline is the
--- already loaded snapshot.
+-- The monitor starts from a usable cached snapshot. Disabling it clears
+-- the automatic baseline and works even when the file is unavailable.
 function AutoBand.set_realmstats_enabled(new_state, opts)
     opts = type(opts) == "table" and opts or {}
     if type(new_state) ~= "boolean" then
@@ -200,7 +119,7 @@ function AutoBand.set_realmstats_enabled(new_state, opts)
     realmstats_reset_startup_runtime(true)
     if not was_enabled or type(AutoBand.realmstats_last_auto_snapshot) ~= "table" then
         AutoBand.realmstats_last_auto_snapshot = realmstats_copy_snapshot(AutoBand.realmstats_snapshot)
-        AutoBand.realmstats_last_auto_report_uptime_s = realmstats_get_report_uptime_seconds()
+        AutoBand.realmstats_last_auto_report_uptime_s = AutoBand.get_uptime_seconds()
     end
     if not opts.silent then
         AB_util.print("Realm stats monitor: true (alerts on shifts > " ..
@@ -212,8 +131,7 @@ function AutoBand.set_realmstats_enabled(new_state, opts)
     return true, was_enabled and "unchanged" or "enabled"
 end
 
--- Shift threshold for the settings UI: rejects (does not clamp) values outside the
--- existing REALMSTATS_SHIFT_THRESHOLD range. A setting only; needs no CSV.
+-- Reject thresholds outside the allowed range. This setting needs no CSV.
 function AutoBand.set_realmstats_shift_threshold_percent(value, opts)
     opts = type(opts) == "table" and opts or {}
     local n = tonumber(value)
@@ -251,7 +169,7 @@ function AutoBand.cmd_stats(args)
     end
 
     if type(AutoBand.is_realmrank_soft_disabled) == "function" and AutoBand.is_realmrank_soft_disabled() then
-        -- No CSV: turning the monitor off must still work (never trap the setting).
+        -- Disabling the monitor requires no CSV.
         if action == "disable" or action == "off" or
            (action == "toggle" and AutoBand.saved and AutoBand.saved.realmstats_enabled == true) then
             AutoBand.set_realmstats_enabled(false)
@@ -389,7 +307,7 @@ function AutoBand.cmd_stats(args)
     local shown = realmstats_show_current_snapshot(show_info)
     local report_uptime_s = nil
     if shown then
-        report_uptime_s = realmstats_get_report_uptime_seconds()
+        report_uptime_s = AutoBand.get_uptime_seconds()
     end
     if shown and capture_manual_snapshot == true then
         local previous_manual_snapshot = nil

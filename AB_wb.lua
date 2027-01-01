@@ -9,9 +9,8 @@ AB_wb = {
     MAX_GROUPS = 0            -- max number of groups (wb=4, sc=6)
 }
 
--- Mapping of base careers to an alternate career line when the player
--- is detected as playing a DPS spec via RoRGroupScoreboard.
--- Primarily targets healers, but includes some RDPS that shift under scoreboard data.
+-- The scoreboard identifies an alternate spec. Use the mapped career to
+-- resolve its role while keeping the actual career for icons and reservations.
 local ALT_SPEC_TRANSFORMS = {
     [GameData.CareerLine.ZEALOT]        = GameData.CareerLine.MAGUS,
     [GameData.CareerLine.WARRIOR_PRIEST] = GameData.CareerLine.SLAYER,
@@ -111,22 +110,6 @@ local function format_arrival_tag_from_entry(entry)
         return " " .. color_parenthetical("(arr " .. tostring(idx) .. "/" .. tostring(total) .. ")")
     end
     return " " .. color_parenthetical("(arr " .. tostring(idx) .. ")")
-end
-
-local function get_arrival_tag_for_name(name)
-    if not should_show_arrival_notification_tag() then
-        return "", nil, nil
-    end
-    if AutoBand and AutoBand.get_arrival_index then
-        local ok, idx, total = pcall(AutoBand.get_arrival_index, name)
-        if ok and idx then
-            if total and total > 0 then
-                return " " .. color_parenthetical("(arr " .. tostring(idx) .. "/" .. tostring(total) .. ")"), idx, total
-            end
-            return " " .. color_parenthetical("(arr " .. tostring(idx) .. ")"), idx, total
-        end
-    end
-    return "", nil, nil
 end
 
 local function get_backfill_route_tag_for_name(name, route_lookup)
@@ -247,33 +230,19 @@ function AB_wb:load_from_wbdata(wbdata, preload)
             -- Determine effective career from alt-spec
             local effective_career = base_career
             if AutoBand.saved.alt_speccheck_enabled then
-                local career_after_alt_check = AB_wb:getArcheType(player, alt_lookup)
-                if career_after_alt_check ~= base_career then
-                    role_source = "spec check"
-                    effective_career = career_after_alt_check
-                end
+                effective_career = AB_wb:getArcheType(player, alt_lookup)
+                if effective_career ~= base_career then role_source = "spec check" end
             end
 
             role = AB_util.career_category(effective_career)
-
-            -- Check for BW/Sorc as MDPS toggle
-            if AutoBand.saved.bw_sorc_as_mdps then
-                if base_career == GameData.CareerLine.BRIGHT_WIZARD or base_career == GameData.CareerLine.SORCERER then
-                    if role ~= AB_const.MDPS then
-                        role = AB_const.MDPS
-                        if AutoBand.faction == AB_const.ORDER then
-                            role_source = "BW as mDPS"
-                        elseif AutoBand.faction == AB_const.DESTRUCTION then
-                            role_source = "Sorc as mDPS"
-                        else
-                            role_source = "BW/Sorc as mDPS"
-                        end
-                    end
-                end
+            if AutoBand.saved.bw_sorc_as_mdps and AB_careers.is_weighted_caster(base_career) then
+                role = AB_const.MDPS
+                role_source = AutoBand.faction == AB_const.ORDER and "BW as mDPS"
+                    or AutoBand.faction == AB_const.DESTRUCTION and "Sorc as mDPS" or "BW/Sorc as mDPS"
             end
 
             -- Check for custom role override (highest priority)
-            if override and (override == AB_const.TANK or override == AB_const.HEALER or override == AB_const.MDPS or override == AB_const.RDPS) then
+            if AB_const.ROLE_CATEGORIES[override] then
                 role = override
                 role_source = "role override"
             end
@@ -312,67 +281,54 @@ function AB_wb.getArcheType(_self, player, alt_lookup)
     return player.careerLine
 end
 
+local function notification_route(wb)
+    local ok, leader = pcall(AutoBand.is_wb_leader)
+    if not ok or not leader or not AutoBand.get_backfill_route_lookup then return nil end
+    local loaded, route = pcall(AutoBand.get_backfill_route_lookup, wb)
+    if loaded then return route end
+end
+
 function AB_wb.sync_role_notifications(_self, wb_obj)
     roles_last = roles_last or {}
     local print_enabled = AutoBand.saved.printrole_enabled and not AutoBand.suppressRoleNotifs
+    local track_arrival = print_enabled and should_show_arrival_notification_tag() and AutoBand.get_arrival_index
+    local route
     AutoBand.role_tick = (AutoBand.role_tick or 0) + 1
     local tick = AutoBand.role_tick
-    local backfill_route_lookup = nil
-    if print_enabled then
-        local can_show_backfill_route = false
-        if AutoBand and AutoBand.is_wb_leader then
-            local ok_lead, is_lead = pcall(AutoBand.is_wb_leader)
-            if ok_lead and is_lead then
-                can_show_backfill_route = true
-            end
-        end
 
-        if can_show_backfill_route and AutoBand and AutoBand.get_backfill_route_lookup then
-            local ok_route, route_lookup = pcall(AutoBand.get_backfill_route_lookup, wb_obj)
-            if ok_route and type(route_lookup) == "table" then
-                backfill_route_lookup = route_lookup
-            end
-        end
-    end
-
-    wb_obj:foreach_player(function(_gid, player)
-        local name = tostring(player.name)
-        local new_role = tostring(player.role)
-        local role_source = player.role_source or "archetype"
+    wb_obj:foreach_player(function(_, player)
+        local name, role = tostring(player.name), tostring(player.role)
         local entry = roles_last[name]
-        local prev_role = entry and ((type(entry) == "table" and entry.role) or entry)
-        local arrival_index = nil
-        local arrival_total = nil
-
-        if print_enabled then
-            local icon = AB_const.ICONS[new_role] or ""
-            local name_with_level = format_name_with_level(name, player.level, player.careerLine)
-            local arrival_tag, tracked_arrival_index, tracked_arrival_total = get_arrival_tag_for_name(name)
-            local backfill_tag = get_backfill_route_tag_for_name(name, backfill_route_lookup)
-            local source_chunk = color_parenthetical("(via " .. role_source .. ")")
-            if not prev_role then
-                AB_util.print(name_with_level .. arrival_tag .. backfill_tag .. " assigned role " .. icon .. " " .. new_role .. " " .. source_chunk .. ".")
-            elseif prev_role ~= new_role then
-                local prev_icon = AB_const.ICONS[prev_role] or ""
-                AB_util.print(name_with_level .. arrival_tag .. " reassigned role from " .. prev_icon .. " " .. prev_role .. " to " .. icon .. " " .. new_role .. " " .. source_chunk .. ".")
-            end
-            arrival_index = tracked_arrival_index
-            arrival_total = tracked_arrival_total
-        end
-
-        if not entry or type(entry) ~= "table" then
+        local previous = type(entry) == "table" and entry.role or entry
+        if type(entry) ~= "table" then
             entry = {}
+            roles_last[name] = entry
         end
-        entry.role = new_role
-        entry.level = player.level
-        entry.career = player.careerLine
-        entry.role_source = role_source
-        if arrival_index then
-            entry.arrival_index = arrival_index
-            entry.arrival_total = arrival_total
+        entry.role, entry.level, entry.career, entry.seen = role, player.level, player.careerLine, tick
+
+        -- A quiet update can change the arrival number used on departure.
+        local arrival = ""
+        if track_arrival then
+            local ok, index, total = pcall(track_arrival, name)
+            if ok and index then
+                entry.arrival_index, entry.arrival_total = index, total
+                if previous ~= role then arrival = format_arrival_tag_from_entry(entry) end
+            end
         end
-        entry.seen = tick
-        roles_last[name] = entry
+        if not print_enabled or previous == role then return end
+
+        local icon = AB_const.ICONS[role] or ""
+        local label = format_name_with_level(name, player.level, player.careerLine) .. arrival
+        local source = color_parenthetical("(via " .. (player.role_source or "archetype") .. ")")
+        if not previous then
+            if route == nil then route = notification_route(wb_obj) or false end
+            local tag = get_backfill_route_tag_for_name(name, route)
+            AB_util.print(label .. tag .. " assigned role " .. icon .. " " .. role .. " " .. source .. ".")
+        else
+            local previous_icon = AB_const.ICONS[previous] or ""
+            AB_util.print(label .. " reassigned role from " .. previous_icon .. " " .. previous ..
+                " to " .. icon .. " " .. role .. " " .. source .. ".")
+        end
     end)
 
     local leavers = {}

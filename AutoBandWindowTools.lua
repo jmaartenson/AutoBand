@@ -34,12 +34,14 @@ local function warband_enabled()
     return AutoBand.is_warband_enabled() == true
 end
 
-local function is_leader()
+-- A draw can share one leadership check. Clicks always check the live roster.
+local function is_leader(known)
+    if known ~= nil then return known == true end
     return AutoBand.is_wb_leader() == true
 end
 
-local function is_leader_or_assistant()
-    return AutoBand.is_wb_leader() == true or AutoBand.is_assistant() == true or AutoBand.debugon == true
+local function is_leader_or_assistant(known)
+    return is_leader(known) or AutoBand.is_assistant() == true or AutoBand.debugon == true
 end
 
 local function in_warband()
@@ -95,9 +97,9 @@ end
 -- command agree; the handlers re-check before doing anything.
 local ACTIONS = {}
 -- Purpose can always be browsed; this predicate controls applying a choice.
-function ACTIONS.PurposeComboBox()
+function ACTIONS.PurposeComboBox(leader)
     if not warband_enabled() then return false, WB_OFF end
-    if not in_warband() or not is_leader() then return false, "Requires the warband leader." end
+    if not in_warband() or not is_leader(leader) then return false, "Requires the warband leader." end
     return true
 end
 ACTIONS.PurposeLabel = ACTIONS.PurposeComboBox
@@ -115,17 +117,17 @@ function ACTIONS.FormWarbandButton()
     return true
 end
 
-function ACTIONS.OrganizeButton()
+function ACTIONS.OrganizeButton(leader)
     if not warband_enabled() then
         return false, WB_OFF
     end
-    if not is_leader_or_assistant() then
+    if not is_leader_or_assistant(leader) then
         return false, "Leader or assistant only."
     end
     return true
 end
 
--- Right-click: distance organize is leader-only (assistants get normal Organize).
+-- Distance sorting requires the leader. Assistants can organize with a left-click.
 function ACTIONS.OrganizeDistance()
     local ok, reason = ACTIONS.OrganizeButton()
     if not ok then
@@ -148,11 +150,11 @@ function ACTIONS.ScoreboardButton()
     return true
 end
 
-function ACTIONS.ZoneVoteButton()
+function ACTIONS.ZoneVoteButton(leader)
     if not warband_enabled() then
         return false, WB_OFF
     end
-    if not is_leader_or_assistant() then
+    if not is_leader_or_assistant(leader) then
         return false, "Leader or assistant only."
     end
     if type(ror_votewindow) ~= "table" or type(ror_votewindow.CreateCheck) ~= "function" then
@@ -220,7 +222,7 @@ local function recruit_pixels()
 end
 
 function AutoBandWindowTools.RefreshRecruitTexture(theme)
-    if not recruit_ready or not AutoBand.saved.show_recruit_button then return end
+    if not recruit_ready or AutoBand.solo_paused or not AutoBand.saved.show_recruit_button then return end
     local texture = recruit_art[theme] or recruit_art[AutoBand.saved.ui_theme] or recruit_art.iron
     local size = recruit_pixels()
     if texture == bound_texture and size == bound_size then return end
@@ -233,7 +235,7 @@ function AutoBandWindowTools.RefreshRecruitTexture(theme)
 end
 
 function AutoBandWindowTools.RefreshRecruitAction(enabled)
-    if not recruit_ready or not AutoBand.saved.show_recruit_button then return end
+    if not recruit_ready or AutoBand.solo_paused or not AutoBand.saved.show_recruit_button then return end
     if enabled == nil then enabled = AutoBandWindowTools.CanManualSearch() end
     if enabled ~= recruit_enabled then
         recruit_enabled = enabled
@@ -241,13 +243,21 @@ function AutoBandWindowTools.RefreshRecruitAction(enabled)
     end
 end
 
-local function show_recruit_button(show)
+function AutoBandWindowTools.RefreshRecruitVisibility()
+    if not recruit_ready then return end
     recruit_press = nil
+    local visible = AutoBand.saved.show_recruit_button and not AutoBand.solo_paused
+    WindowSetShowing(RECRUIT, visible)
+    if visible then
+        AutoBandWindowTools.RefreshRecruitTexture()
+        AutoBandWindowTools.RefreshRecruitAction()
+    end
+end
+
+local function show_recruit_button(show)
     AutoBand.saved.show_recruit_button = show
     C.check(P .. "RecruitButtonCheckBox", show)
-    AutoBandWindowTools.RefreshRecruitTexture()
-    WindowSetShowing(RECRUIT, show)
-    AutoBandWindowTools.RefreshRecruitAction()
+    AutoBandWindowTools.RefreshRecruitVisibility()
 end
 
 function AutoBandWindowTools.InitializeRecruitButton()
@@ -302,11 +312,11 @@ function ACTIONS.PrintButton()
     return true
 end
 
-function ACTIONS.KickButton()
+function ACTIONS.KickButton(leader)
     if not warband_enabled() then
         return false, WB_OFF
     end
-    if not is_leader() then
+    if not is_leader(leader) then
         return false, "Leader only."
     end
     if not any_kick_filter() then
@@ -337,14 +347,24 @@ local function refresh_purpose_text(editable)
 end
 
 -- Disabled buttons keep a transparent overlay so the reason stays hoverable.
-local last_purpose_editable
+local last_purpose_editable, last_organize
+function AutoBandWindowTools.PermissionsChanged(leader)
+    if last_purpose_editable == nil or not AutoBandWindow.showing() then return false end
+    local page = AutoBandWindow.SelectedTab
+    if page ~= AB_const.TABS_TOOLS and page ~= AB_const.TABS_MEMBERS then return false end
+    if leader == nil then leader = is_leader() end
+    return last_purpose_editable ~= ACTIONS.PurposeComboBox(leader) or last_organize ~= ACTIONS.OrganizeButton(leader)
+end
+
 function AutoBandWindowTools.RefreshActionButtons(changes_only)
+    local leader = warband_enabled() and is_leader()
     for _, button in ipairs(GATED_BUTTONS) do
-        local ok = ACTIONS[button]()
+        local ok = ACTIONS[button](leader)
+        if button == "OrganizeButton" then last_organize = ok end
         C.set_action_enabled(P .. button, ok, changes_only)
         if button == "SearchRoleButton" then AutoBandWindowTools.RefreshRecruitAction(ok) end
     end
-    local purpose_editable = ACTIONS.PurposeComboBox() == true
+    local purpose_editable = ACTIONS.PurposeComboBox(leader) == true
     if changes_only and last_purpose_editable == purpose_editable then return end
     ComboBoxSetDisabledFlag(P .. "PurposeComboBox", false)
     local rgb = purpose_editable and C.TEXT or C.DIM
@@ -553,7 +573,7 @@ function AutoBandWindowTools.Refresh(opts)
 end
 
 function AutoBandWindowTools.Show()
-    AutoBandWindowTools.Refresh({ pm_limit_changed = true })
+    AutoBandWindowTools.Refresh()
     WindowSetShowing(AutoBandWindowTools.name, true)
 end
 

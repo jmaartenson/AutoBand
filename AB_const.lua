@@ -2,7 +2,7 @@
 -- The constants
 
 AB_const = {}
-AB_const.VERSION = "0.9.94"
+AB_const.VERSION = "0.9.97"
 
 -- Store the key, independent of the dropdown order or label.
 AB_const.UI_THEMES = {
@@ -44,7 +44,7 @@ AB_const.DEFAULT_RANGE_SORT_DISTANCE_THRESHOLD = 500
 AB_const.COLOR_WHITE     = { 255, 255, 255 }
 AB_const.COLOR_GRAY      = { 128, 128, 128 }
 AB_const.COLOR_SILVER    = { 192, 192, 192 }
--- Legacy palette
+-- Chat and notification colors
 AB_const.COLOR_CYAN        = { 0, 255, 255 }
 AB_const.COLOR_GREEN       = { 0, 255, 0 }
 AB_const.COLOR_MAGENTA     = { 255, 0, 255 }
@@ -168,6 +168,7 @@ AB_const.ABBREVATIONS = { ["LEADER"] = "L", ["ASSISTANT"] = "A" }
 
 AB_const.HEALER = "healer"
 AB_const.TANK = "tank"
+AB_const.DPS = "dps" -- Template wildcard only. Players always have a concrete role.
 AB_const.MDPS = "mdps"
 AB_const.RDPS = "rdps"
 
@@ -519,6 +520,7 @@ AB_const.LABEL_ROLE_COLORS = {
     [AB_const.TANK]       = { 133, 188, 240 },
     [AB_const.MDPS]       = { 255, 136, 104 },
     [AB_const.RDPS]       = { 223, 165, 235 },
+    [AB_const.DPS]        = { 255, 197, 138 },
     [AB_const.LABEL_EMPTY]= { 210, 210, 210 }
 }
 AB_const.LABEL_ROLE_CATEGORIES = {
@@ -526,13 +528,15 @@ AB_const.LABEL_ROLE_CATEGORIES = {
     [AB_const.TANK]        = 2,
     [AB_const.MDPS]        = 3,
     [AB_const.RDPS]        = 4,
-    [AB_const.LABEL_EMPTY] = 5
+    [AB_const.DPS]         = 5,
+    [AB_const.LABEL_EMPTY] = 6
 }
 AB_const.LABEL_ROLE_CATEGORIES_REV = {
     AB_const.HEALER,
     AB_const.TANK,
     AB_const.MDPS,
     AB_const.RDPS,
+    AB_const.DPS,
     AB_const.LABEL_EMPTY
 }
 
@@ -672,14 +676,7 @@ AB_const.KICK_FUNC_DEFAULT = {
     [AB_const.KICK_RACE]    = false
 }
 
--- ZONEIDS
--- Purpose: Policy allowlist for "RvR/City" zones.
--- - Used to build `AutoBand.allowed_rvr_zones_set` during init.
--- - Referenced by autokick logic (e.g., kick players outside allowed zones).
--- - NOT used for naming; see ZONE_NAME_OVERRIDES for label fallbacks.
--- Maintenance tips:
--- - Keep this focused on zones relevant to policy (RvR/City/etc.).
--- - This list may be a subset of all game zones and is independent of naming.
+-- RvR/city policy for removals. Zone display names are independent.
 AB_const.ZONEIDS = {
     --Dwarfs vs Greenskins
     6, -- "Ekrund"
@@ -779,7 +776,7 @@ AB_const.ZONE_PAIR_SHORT_NAMES = {
 }
 
 -- Broad campaign labels for places where exact zone text would be misleading.
--- Label-only; zone safety and paired-zone policy still use their own maps.
+-- Display names only. Zone safety and paired-zone checks use their own maps.
 AB_const.CAMPAIGN_ZONE_SCOPE_LABELS = {
     -- Tier 1
     [6]   = { [AB_const.ORDER] = "Dwarf T1", [AB_const.DESTRUCTION] = "Greenskin T1", default = "T1" },
@@ -825,17 +822,7 @@ AB_const.CAMPAIGN_ZONE_SCOPE_LABELS = {
     [210] = "Shining Way",
 }
 
--- Optional explicit name fixes for zones that render poorly via GetZoneName.
--- Keep ASCII-only; fill only if needed.
--- ZONE_NAME_OVERRIDES
--- Purpose: Fallback ID -> ASCII name map for zone labels.
--- - Used only when engine `GetZoneName(zid)` yields empty/botched text.
--- - Naming pipeline: engine name -> AutoBand.FixString (strip ^suffix) -> sanitize.
---   If that fails, we look here; otherwise we show "Unknown Zone (id)".
--- - Independent from ZONEIDS (policy). This map can be a superset.
--- Maintenance tips:
--- - Add entries when you observe broken names in chat/logs.
--- - Keep names ASCII-safe; avoid tags or non-UI glyphs.
+-- Fallback labels for missing or unusable engine names. These do not grant zone access.
 AB_const.ZONE_NAME_OVERRIDES = {
     -- Dwarfs vs Greenskins
     [6]   = "Ekrund",

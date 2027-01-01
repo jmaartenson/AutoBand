@@ -10,11 +10,18 @@ function AutoBandWindowTemplateSave.Initialize()
 end
 
 function AutoBandWindowTemplateSave.OnOK()
+    local callback = AutoBandWindowTemplateSave.callback
+    if not callback then return end
     local name = tostring(TextEditBoxGetText(AutoBandWindowTemplateSave.name .. "NameEditBox"))
-    AutoBandWindowTemplateSave.Hide()
-    if AutoBand.valid_template_name(name) and AutoBandWindowTemplateSave.callback then
-        AutoBandWindowTemplateSave.callback(name)
+    if not AutoBand.valid_template_name(name) then return end
+    if name ~= AutoBandWindowTemplateSave.original and AutoBand.saved.templates[name]
+        and AutoBandWindowTemplateSave.replace ~= name then
+        AutoBandWindowTemplateSave.replace = name
+        AB_util.print("Click Save again to replace '" .. name .. "'.")
+        return
     end
+    AutoBandWindowTemplateSave.Hide()
+    callback(name)
 end
 
 function AutoBandWindowTemplateSave.OnCancel()
@@ -23,12 +30,20 @@ function AutoBandWindowTemplateSave.OnCancel()
 end
 
 function AutoBandWindowTemplateSave.Hide()
+    AutoBandWindowTemplateSave.callback = nil
+    AutoBandWindowTemplateSave.original = nil
+    AutoBandWindowTemplateSave.replace = nil
     WindowSetShowing(AutoBandWindowTemplateSave.name, false)
     -- mask down
     WindowSetShowing(AutoBandWindowTemplate.name .. "Mask", false)
 end
 
-function AutoBandWindowTemplateSave.ShowModal(callback)
+function AutoBandWindowTemplateSave.ShowModal(callback, selected)
+    AutoBandWindowTemplateSave.original = selected
+    AutoBandWindowTemplateSave.replace = nil
+    if selected ~= nil then
+        TextEditBoxSetText(AutoBandWindowTemplateSave.name .. "NameEditBox", towstring(selected))
+    end
     AutoBandWindowTemplateSave.callback = callback
     WindowSetShowing(AutoBandWindowTemplateSave.name, true)
 end

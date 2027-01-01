@@ -1,4 +1,4 @@
--- Only the sender chooses a channel. Each preset is an editable full message.
+-- Only the sender chooses a channel. Presets can be copied into Custom for editing.
 AB_recruitment = {}
 local R = AB_recruitment
 R.max_format = 240
@@ -66,8 +66,8 @@ function R.init()
         s.recruitment_style = "classic"
     end
     local text = s.recruitment_format
-    -- Older saved text started after the WB label. Make that framing visible
-    -- in the editor once, including the leader contact when advertising for others.
+    -- Unversioned formats store the needs phrase. Wrap it once with the
+    -- warband description, icons and contact for the recruiting leader.
     if s.recruitment_format_version == nil and R.validate(text) and #text <= 160 and text:find("{needs}", 1, true) then
         if text == old_example and s.recruitment_style ~= "custom" then
             s.recruitment_format = R.example

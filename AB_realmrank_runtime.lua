@@ -1,13 +1,8 @@
 -- AB_realmrank_runtime.lua
--- Runtime update orchestration for realm-rank/online monitor systems.
+-- Schedule rank refreshes, startup statistics and online monitoring.
 
-if type(AutoBand) ~= "table" then
-    AutoBand = {}
-end
-
-local rr_module = AutoBand._realmrank_module or {}
-local rr_const = rr_module.const or {}
-local rr_fn = rr_module.fn or {}
+local rr_const = AutoBand._realmrank_module.const
+local rr_fn = AutoBand._realmrank_module.fn
 
 local REALMRANK_REFRESH_DEFAULT_SECONDS = rr_const.REALMRANK_REFRESH_DEFAULT_SECONDS or 300
 local REALMRANK_MISSING_CSV_AUTO_RETRY_SECONDS = rr_const.REALMRANK_MISSING_CSV_AUTO_RETRY_SECONDS or 1800
@@ -15,7 +10,7 @@ local ONLINE_MONITOR_INTERVAL_SECONDS = rr_const.ONLINE_MONITOR_INTERVAL_SECONDS
 local ONLINE_MONITOR_STARTUP_DELAY_SECONDS = rr_const.ONLINE_MONITOR_STARTUP_DELAY_SECONDS or 10
 
 -- Only scheduled jobs share a read. Nil means unattempted, false means
--- the read failed. Each job still owns its timer and combat delay.
+-- the read failed. Each job owns its timer and combat delay.
 local loaded_this_update, changed_this_update
 local function refresh_once(force)
     if loaded_this_update == nil then
@@ -261,56 +256,26 @@ function AutoBand.realmrank_handle_world_entry()
         if type(AutoBand.has_online_enemy_templates) == "function" then
             enemy_templates_ready = AutoBand.has_online_enemy_templates() == true
         end
-        if monitor_count > 0 and enemy_templates_ready then
-            AutoBand.online_monitor_startup_pending = true
-            AutoBand.online_monitor_startup_announced = false
-            AutoBand.online_monitor_startup_delay_elapsed = 0
-            clear_combat_resume_deferred("online_monitor_startup")
-        else
-            AutoBand.online_monitor_startup_pending = false
-            AutoBand.online_monitor_startup_announced = false
-            AutoBand.online_monitor_startup_delay_elapsed = 0
-            clear_combat_resume_deferred("online_monitor_startup")
-        end
+        AutoBand.online_monitor_startup_pending = monitor_count > 0 and enemy_templates_ready
+        AutoBand.online_monitor_startup_announced = false
+        AutoBand.online_monitor_startup_delay_elapsed = 0
+        clear_combat_resume_deferred("online_monitor_startup")
     end
 
-    local realmstats_can_start =
-        AutoBand.saved and
-        AutoBand.saved.realmstats_enabled == true and
-        AutoBand.saved.realmrank_lookup_enabled == true and
-        (type(AutoBand.is_realmrank_soft_disabled) ~= "function" or AutoBand.is_realmrank_soft_disabled() ~= true)
-    local realmstats_already_announced =
-        AutoBand.realmstats_startup_announced == true and
-        type(AutoBand.realmstats_last_auto_snapshot) == "table"
-
-    if realmstats_can_start and not realmstats_already_announced then
-        AutoBand.realmstats_startup_pending = true
-        AutoBand.realmstats_startup_announced = false
-        AutoBand.realmstats_startup_delay_elapsed = 0
-        AutoBand.realmstats_startup_has_csv = false
-        AutoBand.realmstats_startup_force_attempted = false
+    local csv_enabled = AutoBand.saved and AutoBand.saved.realmrank_lookup_enabled == true
+        and not AutoBand.is_realmrank_soft_disabled()
+    local stats_enabled = csv_enabled and AutoBand.saved.realmstats_enabled == true
+    local announced = AutoBand.realmstats_startup_announced == true
+        and type(AutoBand.realmstats_last_auto_snapshot) == "table"
+    if not stats_enabled or not announced then
+        reset_realmstats_startup_runtime()
+        AutoBand.realmstats_startup_pending = stats_enabled == true
         AutoBand.realmstats_last_auto_snapshot = nil
         AutoBand.realmstats_last_auto_report_uptime_s = nil
-        clear_combat_resume_deferred("realmstats_startup")
-    elseif not realmstats_can_start then
-        AutoBand.realmstats_startup_pending = false
-        AutoBand.realmstats_startup_announced = false
-        AutoBand.realmstats_startup_delay_elapsed = 0
-        AutoBand.realmstats_startup_has_csv = false
-        AutoBand.realmstats_startup_force_attempted = false
-        AutoBand.realmstats_last_auto_snapshot = nil
-        AutoBand.realmstats_last_auto_report_uptime_s = nil
-        clear_combat_resume_deferred("realmstats_startup")
     end
 
-    local should_seed_startup_snapshot =
-        AutoBand.saved and
-        AutoBand.saved.realmrank_lookup_enabled == true and
-        (type(AutoBand.is_realmrank_soft_disabled) ~= "function" or AutoBand.is_realmrank_soft_disabled() ~= true) and
-        (
-            AutoBand.online_monitor_startup_pending == true or
-            AutoBand.realmstats_startup_pending == true
-        )
+    local should_seed_startup_snapshot = csv_enabled and
+        (AutoBand.online_monitor_startup_pending or AutoBand.realmstats_startup_pending)
     if should_seed_startup_snapshot and
        (type(AutoBand.has_realmrank_snapshot_rows) ~= "function" or AutoBand.has_realmrank_snapshot_rows() ~= true) and
        (type(AutoBand.is_realmrank_csv_auto_refresh_suppressed) ~= "function" or AutoBand.is_realmrank_csv_auto_refresh_suppressed() ~= true) and

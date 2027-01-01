@@ -50,9 +50,9 @@ end
 -- its width - 4 by measurement. Initialize sizes the header to its text.
 local GROUP_HEADER_TEXT, GROUP_HEADER_FALLBACK_W, GROUP_HEADER_MAX_W = "Enemy Markgroups", 176, 276
 local GROUP_ROW_W, GROUP_STATUS_GAP = 552, 16
-local GROUP_STATUS_FIT = { max_w = 356, fallback_chars = 40, cache = {} }
+AutoBandWindowRealm.group_status_fit = { max_w = 356, fallback_chars = 40, cache = {} }
 
-local function fit_group_header()
+function AutoBandWindowRealm.fit_group_header()
     local w = C.natural_text_size(P .. "GroupsHeader", GROUP_HEADER_TEXT, #GROUP_HEADER_TEXT)
     w = w and math.ceil(w) or GROUP_HEADER_FALLBACK_W
     if w < 1 or w > GROUP_HEADER_MAX_W then
@@ -61,14 +61,12 @@ local function fit_group_header()
     WindowSetDimensions(P .. "GroupsHeader", w, 24)
     local status_w = GROUP_ROW_W - w - GROUP_STATUS_GAP
     WindowSetDimensions(P .. "GroupStatusLabel", status_w, 20)
-    if GROUP_STATUS_FIT.max_w ~= status_w - 4 then
-        GROUP_STATUS_FIT.max_w = status_w - 4
-        GROUP_STATUS_FIT.cache = {} -- fitted texts were for the old width
+    if AutoBandWindowRealm.group_status_fit.max_w ~= status_w - 4 then
+        AutoBandWindowRealm.group_status_fit.max_w = status_w - 4
+        AutoBandWindowRealm.group_status_fit.cache = {} -- Cached widths depend on the space available for the status.
     end
     return w, status_w
 end
-AutoBandWindowRealm.fit_group_header = fit_group_header
-AutoBandWindowRealm.group_status_fit = GROUP_STATUS_FIT
 
 local function default_key()
     local key = AutoBand.saved.online_markgroup_default_key
@@ -129,12 +127,6 @@ local LINK_TEXT = {
 }
 local LINK_SEPS = { "StatsLinkSep", "GroupListLinkSep" }
 local link_state = {}
-
-local function size_to_text(name, plain)
-    LabelSetText(P .. name, towstring(plain))
-    local w = C.natural_text_size(P .. name, nil, #plain)
-    WindowSetDimensions(P .. name, w and math.ceil(w) or #plain * 8, 26)
-end
 
 local function set_link(name, enabled, changes_only)
     if changes_only and link_state[name] == enabled then return end
@@ -201,7 +193,7 @@ local function refresh_groups()
         short = short .. " - Default: " .. default_name
     end
     AutoBandWindowRealm.group_status_full = status
-    C.label(P .. "GroupStatusLabel", C.fit_text(P .. "GroupStatusLabel", "", short, "", GROUP_STATUS_FIT), rgb)
+    C.label(P .. "GroupStatusLabel", C.fit_text(P .. "GroupStatusLabel", "", short, "", AutoBandWindowRealm.group_status_fit), rgb)
 end
 
 -- Realm reports: gated by the read-only stats check (the link dims, the tooltip gives
@@ -269,9 +261,12 @@ function AutoBandWindowRealm.OnWBLeadersButton()
     AutoBand.cmd_wbleaders({})
 end
 
+local loaded_interval
 local function refresh_edit(opts)
-    if opts.refresh_text_changed then
-        C.set_edit(P .. "RefreshEditBox", tostring(AutoBand.saved.realmrank_refresh_seconds or ""))
+    local interval = AutoBand.saved.realmrank_refresh_seconds or ""
+    if opts.refresh_text_changed or loaded_interval ~= interval then
+        loaded_interval = interval
+        C.set_edit(P .. "RefreshEditBox", tostring(interval))
     end
 end
 
@@ -301,7 +296,7 @@ function AutoBandWindowRealm.Initialize()
     C.label(P .. "StatsHeader", "Realm population", C.HEADER)
     C.label(P .. "LeadersHeader", "Warband leaders", C.HEADER)
     C.label(P .. "GroupsHeader", GROUP_HEADER_TEXT, C.HEADER)
-    fit_group_header()
+    AutoBandWindowRealm.fit_group_header()
     C.label(P .. "DataHeader", "Realm rank data", C.HEADER)
     C.label(P .. "RRLookupLabel", "Use realm-rank CSV", C.TEXT)
     C.label(P .. "RefreshLabel", "Refresh (seconds)", C.TEXT)
@@ -316,7 +311,7 @@ function AutoBandWindowRealm.Initialize()
     C.label(P .. "MonitorLabel", "Monitor this group", C.TEXT)
     C.label(P .. "DefaultGroupLabel", "Default for /ab online", C.TEXT)
     for name, text in pairs(LINK_TEXT) do
-        size_to_text(name, text)
+        C.init_info_link(P .. name, text)
     end
     for _, name in ipairs(LINK_SEPS) do
         C.label(P .. name, "|", C.DIM)
@@ -329,7 +324,7 @@ end
 
 function AutoBandWindowRealm.Show()
     AutoBandWindowRealm.RebuildGroupChoices()
-    AutoBandWindowRealm.Refresh({ refresh_text_changed = true })
+    AutoBandWindowRealm.Refresh()
     WindowSetShowing(P, true)
 end
 
@@ -363,7 +358,7 @@ function AutoBandWindowRealm.OnRefreshEscape()
     refresh_edit({ refresh_text_changed = true })
 end
 
--- Explicit recovery action: loads the CSV now (as /ab csvrefresh).
+-- Refresh now reads the CSV immediately, like /ab csvrefresh.
 function AutoBandWindowRealm.OnRefreshNow()
     AutoBand.cmd_rrrefresh({})
     AutoBandWindowRealm.Refresh({})
@@ -501,6 +496,13 @@ local function with_reason(text, ok, reason)
     return text
 end
 
+local function group_tip(text, choice)
+    if not choice then return with_reason(text, false, "Choose a group.") end
+    if not choice.available then return with_reason(text, false, "Enemy no longer lists this group.") end
+    local ok, _, reason = C.online_gate()
+    return with_reason(text, ok, reason)
+end
+
 local function monitor_row(key, entry)
     if type(entry) == "table" then
         if type(entry.name_s) == "string" then return entry.name_s end
@@ -552,45 +554,20 @@ local TOOLTIPS = {
     Monitor = function()
         local choice = selected_choice()
         local text = "Watches when this group's members are online."
-        if not choice then
-            return text .. "\nUnavailable: Choose a group."
-        end
-        if not is_monitored(choice.key) then
-            local ok, _, reason = C.online_gate()
-            if not choice.available then
-                ok, reason = false, "Enemy no longer lists this group."
-            end
-            text = with_reason(text, ok, reason)
-        end
-        return text
+        if choice and is_monitored(choice.key) then return text end
+        return group_tip(text, choice)
     end,
     DefaultGroup = function()
         local choice = selected_choice()
         local text = "Default group for online checks."
-        if not choice then
-            return text .. "\nUnavailable: Choose a group."
-        end
-        if choice.key ~= default_key() then
-            local ok, _, reason = C.online_gate()
-            if not choice.available then
-                ok, reason = false, "Enemy no longer lists this group."
-            end
-            text = with_reason(text, ok, reason)
-        end
-        return text
+        if choice and choice.key == default_key() then return text end
+        return group_tip(text, choice)
     end,
     GroupList = function()
         return C.small_list_tooltip("Lists monitored groups.", AutoBand.online_monitor_groups, monitor_row)
     end,
     GroupCheck = function()
-        local choice = selected_choice()
-        local ok, _, reason = C.online_gate()
-        if choice and not choice.available then
-            ok, reason = false, "Enemy no longer lists this group."
-        elseif not choice then
-            ok, reason = false, "Choose a group."
-        end
-        return with_reason("Shows who in the group is online.", ok, reason)
+        return group_tip("Shows who in the group is online.", selected_choice())
     end,
     GroupRefresh = function() return "Reloads group names." end,
     Stats = function()
@@ -643,7 +620,7 @@ end
 
 function AutoBandWindowRealm.OnLinkMouseOver()
     local control = C.control(P)
-    if control and link_state[control] then
+    if control and AutoBandWindowRealm.link_enabled(control) then
         C.color(P .. control, LINK_HOVER)
     end
     C.show_tooltip(tooltip_for(control))

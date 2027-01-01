@@ -399,7 +399,33 @@
         </Windows>
     </Window>
 
-    <!-- Shared by group headings and clickable role slots so their text lines up. -->
+    <!-- One hit target per slot. The icon, DPS overlay and label move with it in every layout. -->
+    <Window name="AutoBandTemplateSlot" handleinput="true">
+        <Size><AbsPoint x="120" y="24" /></Size>
+        <Windows>
+            <FullResizeImage name="$parentFill" inherits="EA_FullResizeImage_TintableSolidBackground" handleinput="false" layer="background" alpha="0.12" show="false">
+                <Size><AbsPoint x="102" y="23" /></Size>
+                <Anchors><Anchor point="center" relativePoint="center" relativeTo="$parent" /></Anchors>
+            </FullResizeImage>
+            <DynamicImage name="$parentIcon" inherits="EA_DynamicImage_DefaultSeparatorRight" handleinput="false" show="false">
+                <Size><AbsPoint x="22" y="22" /></Size>
+                <Anchors><Anchor point="center" relativePoint="center" relativeTo="$parent"><AbsPoint x="-34" y="0" /></Anchor></Anchors>
+            </DynamicImage>
+            <DynamicImage name="$parentDps" inherits="EA_DynamicImage_DefaultSeparatorRight" layer="overlay" handleinput="false" show="false">
+                <Size><AbsPoint x="22" y="22" /></Size>
+                <Anchors><Anchor point="center" relativePoint="center" relativeTo="$parentIcon" /></Anchors>
+            </DynamicImage>
+            <Label name="$parentText" inherits="EA_Label_DefaultText" textalign="left" wordwrap="false" handleinput="false">
+                <Size><AbsPoint x="68" y="22" /></Size>
+                <Anchors><Anchor point="center" relativePoint="left" relativeTo="$parent"><AbsPoint x="-17" y="1" /></Anchor></Anchors>
+            </Label>
+            <Label name="$parentEmpty" inherits="EA_Label_DefaultText" textalign="center" wordwrap="false" handleinput="false">
+                <Size><AbsPoint x="60" y="24" /></Size>
+                <Anchors><Anchor point="center" relativePoint="center" relativeTo="$parent" /></Anchors>
+            </Label>
+        </Windows>
+    </Window>
+
     <Label name="AutoBandWindowTemplateGroupCaption" inherits="EA_Label_DefaultText" textalign="center" wordwrap="false" handleinput="true">
         <Size>
             <AbsPoint x="120" y="24" />
