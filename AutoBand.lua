@@ -346,6 +346,7 @@ local function reset_session()
     AutoBand.solo_paused = false
     AutoBand.paused_member_count = nil
     AutoBand.solo_check_elapsed = 0
+    AutoBand.observed_group = nil
     AutoBand.action_refresh_pending = false
     AutoBand.group_events_registered = false
     AutoBand.player_state_events_registered = false
@@ -2673,7 +2674,7 @@ function AutoBand.get_ignore_membership_set_ref()
 end
 
 function AutoBand.OnSocialFriendsUpdated()
-    if not AutoBand.is_warband_enabled() then
+    if not AutoBand.is_warband_enabled() or not AutoBand.actions_enabled() then
         return
     end
     ab_social_list_mark_cache_dirty("friend")
@@ -2681,7 +2682,7 @@ function AutoBand.OnSocialFriendsUpdated()
 end
 
 function AutoBand.OnSocialIgnoreUpdated()
-    if not AutoBand.is_warband_enabled() then
+    if not AutoBand.is_warband_enabled() or not AutoBand.actions_enabled() then
         return
     end
     ab_social_list_mark_cache_dirty("ignore")
@@ -2691,7 +2692,7 @@ end
 -- A guild refresh can emit an event for each member. Invalidate the snapshot
 -- on each event and let the next reader rebuild it once.
 function AutoBand.OnGuildRosterDirty()
-    if not AutoBand.is_warband_enabled() then return false end
+    if not AutoBand.is_warband_enabled() or not AutoBand.actions_enabled() then return false end
     ab_social_list_mark_cache_dirty("guild")
     return true
 end
@@ -3489,11 +3490,15 @@ function AutoBand.update_wb_arrival_tracking(wbdata)
     AutoBand.wb_arrival_lookup = new_lookup
 end
 
-local function reset_wb_roster_cache(preserve_arrival)
+local function cancel_group_work()
     purge_warband_commands()
     clear_pending_search()
-    tanks_t_old, healers_t_old, dps_t_old, mdps_t_old, rdps_t_old = {}, {}, {}, {}, {}
     AutoBand.pending_group_leave_broadcast = nil
+end
+
+local function reset_wb_roster_cache(preserve_arrival)
+    cancel_group_work()
+    tanks_t_old, healers_t_old, dps_t_old, mdps_t_old, rdps_t_old = {}, {}, {}, {}, {}
     AutoBand.reset_distance_tracking()
     roles_last = {}
     AutoBand.role_tick = 0
@@ -3590,6 +3595,7 @@ end
 -- visible page (Lead search channels, Recruit auto search); hidden pages refresh
 -- them on their next Show().
 function AutoBand.OnChatChannelNamesUpdated()
+    if not AutoBand.actions_enabled() then return end
     AB_util.invalidate_chat_channels()
     if type(AutoBandWindow) == "table" and type(AutoBandWindow.RefreshChannelControls) == "function" then
         AutoBandWindow.RefreshChannelControls()
@@ -3750,9 +3756,7 @@ function AutoBand.OnWBLeaderTellChatText()
     if GameData.ChatData.type ~= SystemData.ChatLogFilters.TELL_RECEIVE then
         return
     end
-    if type(AutoBand.is_wb_leader) ~= "function" or AutoBand.is_wb_leader() ~= true then
-        return
-    end
+    if not AutoBand.actions_enabled() or not AutoBand.is_wb_leader() then return end
 
     local wbleaders = AutoBand.WBLeaders
     if not (type(wbleaders) == "table" and type(wbleaders.IsKnownLeader) == "function") then
@@ -3890,6 +3894,7 @@ function AutoBand.apply_warband_enabled_state(opts)
         return true
     end
 
+    AutoBand.observed_group = false
     AutoBand.unregister_warband_event_handlers()
     if type(AutoBand.RestoreWarbandMenuCallbacks) == "function" then
         AutoBand.RestoreWarbandMenuCallbacks()
@@ -3941,21 +3946,48 @@ function AutoBand.build_promotion_safety_details(count)
     return details
 end
 
--- The default mode needs no extra client reads. With Pause solo selected,
--- either positive membership signal is sufficient, including a party of two.
-function AutoBand.runtime_enabled()
-    if not AutoBand.saved or AutoBand.saved.allow_solo ~= false then return true end
+-- A roster can outlive membership. Keep an unavailable flag distinct from
+-- a confirmed departure so loading cannot authorize a queued command.
+local function live_warband()
     local ok, active = pcall(IsWarBandActive)
-    if ok and active == true then return true end
+    if not ok then return nil end
+    if active == true or active == 1 then return true end
+    if active == false or active == 0 then return false end
+end
+
+AutoBand.live_warband = live_warband
+
+local function live_group()
+    local wb = live_warband()
+    if wb then return "warband" end
     if PartyUtils and type(PartyUtils.IsPartyActive) == "function" then
-        ok, active = pcall(PartyUtils.IsPartyActive)
-        if ok and type(active) == "boolean" then return active end
+        local valid, party = pcall(PartyUtils.IsPartyActive)
+        if valid and party == true then return "party" end
+        if valid and party == false then return wb == false and "solo" or nil end
     end
     if type(GetNumGroupmates) == "function" then
-        ok, active = pcall(GetNumGroupmates)
-        return ok and type(active) == "number" and active > 0
+        local valid, count = pcall(GetNumGroupmates)
+        if valid and type(count) == "number" and count > 0 then return "party" end
     end
-    return false
+    if wb == false and not (PartyUtils and PartyUtils.IsPartyActive) then return "solo" end
+end
+
+local function has_group(group)
+    return group == "warband" or group == "party"
+end
+
+local function lost_group(group)
+    return (AutoBand.inWarband and group ~= "warband") or (AutoBand.observed_group and not has_group(group))
+end
+
+function AutoBand.runtime_enabled()
+    return not AutoBand.saved or AutoBand.saved.allow_solo ~= false or has_group(live_group())
+end
+
+-- Do not wake the addon from a late click or notification. Resume through
+-- the normal group event, or through the missed-event check.
+function AutoBand.actions_enabled()
+    return not AutoBand.solo_paused and AutoBand.runtime_enabled()
 end
 
 function AutoBand.start_runtime_hooks()
@@ -3968,14 +4000,33 @@ end
 -- A confirmed leave has its own cleanup. Never replay a command after a pause.
 function AutoBand.sync_group_activity(event)
     AutoBand.solo_check_elapsed = 0
-    local paused = not AutoBand.runtime_enabled()
-    if paused == (AutoBand.solo_paused == true) then return not paused end
+    local pause_solo = AutoBand.saved and AutoBand.saved.allow_solo == false
+    if not pause_solo and not AutoBand.solo_paused and AutoBand.saved and AutoBand.saved.warband_enabled == false then
+        return true
+    end
+    local group = live_group()
+    local in_wb = group == "warband"
+    local left = not in_wb and lost_group(group)
+    AutoBand.observed_group = in_wb or group == "party"
+    local paused = pause_solo == true and not AutoBand.observed_group
+    if (paused or left) and AutoBand.inWarband and not AutoBand.was_wb_leader then
+        -- Keep promotion safety across transient loss of membership while zoning.
+        AutoBand.paused_member_count = AutoBand.last_populated_wb_count or 0
+    end
+    if paused == (AutoBand.solo_paused == true) then
+        if left then
+            reset_warband_runtime_after_disable(true)
+            if event ~= "roster" then
+                clear_warband_purpose()
+                AutoBand.refresh_recruitment_preview()
+            end
+        elseif not group and event == "queue" then
+            cancel_group_work()
+        end
+        return not paused, in_wb
+    end
     AutoBand.solo_paused = paused
     if paused then
-        -- Keep the non-leader baseline if zoning interrupts a promotion.
-        if AutoBand.inWarband and not AutoBand.was_wb_leader then
-            AutoBand.paused_member_count = AutoBand.last_populated_wb_count or 0
-        end
         AutoBand.current_purpose = nil
         AutoBand.stop_runtime_hooks()
         if AutoBand.zonevote_reset_state then AutoBand.zonevote_reset_state() end
@@ -3986,20 +4037,21 @@ function AutoBand.sync_group_activity(event)
         AutoBand.start_runtime_hooks()
         if event ~= "world" then AutoBand.refresh_warband_state() end
         if event ~= "roster" and AutoBand.is_warband_enabled() then
-            AutoBand.battlegroup_data_changed_core()
+            AutoBand.battlegroup_data_changed_core(in_wb)
             AutoBand.action_refresh_pending = true
         end
     end
     if AutoBandWindowTools and AutoBandWindowTools.RefreshRecruitVisibility then
         AutoBandWindowTools.RefreshRecruitVisibility()
     end
-    return not paused
+    return not paused, in_wb
 end
 
 function AutoBand.OnBattleGroupDataChanged()
-    if not AutoBand.sync_group_activity("roster") or not AutoBand.is_warband_enabled() then return end
+    local running, in_wb = AutoBand.sync_group_activity("roster")
+    if not running or not AutoBand.is_warband_enabled() then return end
     local leader = AutoBand.was_wb_leader
-    local current = AutoBand.battlegroup_data_changed_core()
+    local current = AutoBand.battlegroup_data_changed_core(in_wb)
     if leader ~= AutoBand.was_wb_leader or (AutoBandWindowTools and AutoBandWindowTools.PermissionsChanged
         and AutoBandWindowTools.PermissionsChanged(current)) then
         AutoBand.refresh_settings_actions()
@@ -4027,7 +4079,7 @@ local function read_leader_names()
     return name, nil
 end
 
-function AutoBand.battlegroup_data_changed_core()
+function AutoBand.battlegroup_data_changed_core(in_wb)
     if not AutoBand.is_warband_enabled() then return end
     local was_in = AutoBand.inWarband
     local was_leader = AutoBand.was_wb_leader
@@ -4036,18 +4088,12 @@ function AutoBand.battlegroup_data_changed_core()
     local prev_leader_name_lower = AutoBand.last_wb_leader_name_lower
     AutoBand.cache_dirty = true
     mark_partynote_dirty()
-    AutoBand.inWarband = IsWarBandActive()
-    if (was_in or AutoBand.current_purpose ~= nil) and not AutoBand.inWarband then
-        local _, wb_count_check = get_wbdata_and_count()
-        if wb_count_check and wb_count_check > 0 then
-            AutoBand.inWarband = true
-            AutoBand.last_wb_player_count = wb_count_check
-        else
-            reset_wb_roster_cache(true)
-            clear_warband_purpose()
-            AutoBand.refresh_recruitment_preview()
-            return
-        end
+    if in_wb == nil then in_wb = live_warband() == true end
+    AutoBand.inWarband = in_wb
+    if not AutoBand.inWarband and AutoBand.current_purpose ~= nil then
+        -- A populated roster during zoning can preserve the selection, never authority.
+        local _, count = get_wbdata_and_count()
+        if not count or count == 0 then clear_warband_purpose() end
     end
     if AutoBand.inWarband and not was_in then
         AutoBand.suppressRoleNotifs = true
@@ -4631,7 +4677,8 @@ function AutoBand.arrival_snapshot()
 end
 
 function AutoBand.save_arrival_order(original, draft)
-    if not AutoBand.is_warband_enabled() or not AutoBand.inWarband or not AutoBand.is_wb_leader() then
+    if not AutoBand.is_warband_enabled() or not AutoBand.inWarband or not live_warband()
+        or not AutoBand.is_wb_leader() then
         return false, "Only the warband leader can save."
     end
     local available, count = refresh_arrival_from_live()
@@ -5306,9 +5353,8 @@ end -- page defaults
 
 function AutoBand.update(elapsed)
     elapsed = tonumber(elapsed) or 0
-    -- Group events drive transitions. Recover missed events at most twice a
-    -- second, and check before dispatching any delayed command.
-    if AutoBand.saved and AutoBand.saved.allow_solo == false then
+    -- Group events drive transitions. Recover missed events without polling every frame.
+    if AutoBand.inWarband or AutoBand.observed_group or (AutoBand.saved and AutoBand.saved.allow_solo == false) then
         AutoBand.solo_check_elapsed = (AutoBand.solo_check_elapsed or 0) + elapsed
         if AutoBand.solo_check_elapsed >= 0.5 then
             AutoBand.sync_group_activity()
@@ -5465,6 +5511,10 @@ function AutoBand.update(elapsed)
         end
     end
 
+    -- Check delayed work here, including commands created by this frame's rules.
+    if not AutoBand.cmd_current and #AutoBand.cmd_queue == 0 and not AutoBand.pending_search_roles_args
+        and not AutoBand.pending_group_leave_broadcast then return end
+    if not AutoBand.sync_group_activity("queue") then return end
     if AutoBand.pending_search_roles_args then
         AutoBand.resume_pending_search_roles()
     end
@@ -5480,7 +5530,6 @@ function AutoBand.update(elapsed)
 
     AutoBand.cmd_current.ticks = AutoBand.cmd_current.ticks - 1
     if (AutoBand.cmd_current.ticks <= 0) then
-        if AutoBand.saved.allow_solo == false and not AutoBand.sync_group_activity() then return end
         if (AutoBand.debugon or AutoBand.gizilon) then
             AB_util.debug(tostring(AutoBand.cmd_current.cmd))
         end
@@ -5658,6 +5707,15 @@ function AutoBand.enqueue_command(cmd, ticks, callback, source, rule, target, no
         end
         return false
     end
+    -- A late callback can run after departure and before a new group joins
+    -- in the same frame. Discard the old queue even if the new entry is rejected.
+    if AutoBand.observed_group or (AutoBand.saved and AutoBand.saved.allow_solo == false) then
+        local group = live_group()
+        if not has_group(group) or lost_group(group) then
+            cancel_group_work()
+            return false
+        end
+    end
     if pm_block.is_blocked(cmd) then
         pm_block.note_suppressed()
         return false
@@ -5740,7 +5798,7 @@ function AutoBand.enqueue_kick(player_name, msg_reason, source, rule)
         AutoBand.enqueue_command("/tell " .. tostring(player_name) ..
             " " .. prefix_raw_wspace .. "You were removed from the warband since " .. msg_reason, nil, nil, source, rule, player_name)
     end
-    AutoBand.enqueue_command(command, nil, nil, source, rule, player_name)
+    if AutoBand.enqueue_command(command, nil, nil, source, rule, player_name) == false then return false end
     if msg_reason then
         AB_util.print(L"Kicking " .. player_name .. L" (reason: " .. towstring(msg_reason) .. L")")
     else
@@ -5783,13 +5841,9 @@ function AutoBand.is_wb_leader(include_names)
 end
 
 local function is_warband_active_safe()
-    if type(IsWarBandActive) == "function" then
-        local ok_wb, is_active = pcall(IsWarBandActive)
-        if ok_wb then
-            return is_active == true
-        end
-    end
-    return AutoBand.inWarband == true
+    local active = live_warband()
+    if active == nil then return AutoBand.inWarband == true end
+    return active
 end
 
 function AutoBand.maybe_refresh_wbleaders_background(elapsed)
@@ -7410,7 +7464,7 @@ local function AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, use_distan
 end
 
 function AutoBand.HandleIconLeftClick()
-    if AutoBand.solo_paused then return AutoBand.HandleIconRightClick() end
+    if not AutoBand.actions_enabled() then return AutoBand.HandleIconRightClick() end
     if AutoBand.saved and AutoBand.saved.left_click_organize == true then
         AutoBand.cmd_organize({})
     else
@@ -7426,7 +7480,7 @@ function AutoBand.ShowIconOrganizeMenu(options)
     local menu = EA_Window_ContextMenu
     local menuId = AutoBand_L_GetMenuId("CONTEXT_MENU_1", 1)
     local anchor = AutoBand_L_GetContextMenuAnchorWindow()
-    if AutoBand.solo_paused then
+    if not AutoBand.actions_enabled() then
         menu.CreateContextMenu(anchor, menuId, L"AutoBand (paused)")
         AutoBand_L_AddContextMenuItem(L"Stay active while solo", function() AutoBand.set_allow_solo(true) end, false, menuId)
         AutoBand_L_FinalizeContextMenu(menuId)
@@ -7543,7 +7597,7 @@ end
 function AutoBand.HandleIconRightClick(options)
     PlaySound(GameData.Sound.BUTTON_CLICK)
     if not AutoBand.ShowIconOrganizeMenu(options) then
-        if AutoBand.solo_paused then
+        if not AutoBand.actions_enabled() then
             AB_util.print("AutoBand is paused. Use /ab solo on to resume.")
         elseif AutoBand.saved and AutoBand.saved.left_click_organize == true then
             AutoBand_L_OpenMainWindow()
@@ -7589,7 +7643,7 @@ function AutoBand.OnIconMouseOver()
 
     local warband_enabled = AutoBand.is_warband_enabled()
     local tooltipText = warband_enabled and L"AutoBand" or L"AutoBand - WB OFF\nWarband features disabled"
-    if AutoBand.solo_paused then
+    if not AutoBand.actions_enabled() then
         tooltipText = L"AutoBand: Paused. Click for solo options."
     elseif AutoBand.saved and AutoBand.saved.left_click_organize == true then
         tooltipText = tooltipText .. L"\nLClick: Organize WB (/ab org)\nRClick: Menu and settings"
@@ -11191,7 +11245,7 @@ end
 end
 
 function AutoBand.OnOpenPartyUpdated()
-    if not AutoBand.is_warband_enabled() then
+    if not AutoBand.is_warband_enabled() or not AutoBand.actions_enabled() then
         return
     end
     mark_partynote_dirty()
@@ -11973,7 +12027,7 @@ function AutoBand.OnHyperLinkLButtonUp(linkData, flags, x, y)
         pcall(original, linkData, flags, x, y)
     end
 
-    if AutoBand.solo_paused then return end
+    if not AutoBand.actions_enabled() then return end
     local raw_data = normalize_link_data(linkData)
     if raw_data == PREFIX_LINK_DATA_OPEN_GUI then
         if AutoBandWindow and type(AutoBandWindow.Show) == "function" then

@@ -2,7 +2,7 @@
 -- The constants
 
 AB_const = {}
-AB_const.VERSION = "0.9.97"
+AB_const.VERSION = "0.9.98"
 
 -- Store the key, independent of the dropdown order or label.
 AB_const.UI_THEMES = {

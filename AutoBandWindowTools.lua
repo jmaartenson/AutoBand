@@ -246,7 +246,7 @@ end
 function AutoBandWindowTools.RefreshRecruitVisibility()
     if not recruit_ready then return end
     recruit_press = nil
-    local visible = AutoBand.saved.show_recruit_button and not AutoBand.solo_paused
+    local visible = AutoBand.saved.show_recruit_button and AutoBand.actions_enabled()
     WindowSetShowing(RECRUIT, visible)
     if visible then
         AutoBandWindowTools.RefreshRecruitTexture()
@@ -297,6 +297,7 @@ function AutoBandWindowTools.OnRecruitUp()
     local start = recruit_press
     recruit_press = nil
     if not start or not AutoBand.saved.show_recruit_button or not WindowGetShowing(RECRUIT) then return end
+    if not AutoBand.actions_enabled() then return end
     local x, y = WindowGetScreenPosition(RECRUIT)
     if x ~= start.x or y ~= start.y then return end
     local mouse = SystemData.MousePosition or {}

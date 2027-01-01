@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.98] - 2027-01-01 - Wholdar
+
+### Fixed
+- Restored Pause solo safeguards and fixed queued commands carrying over between groups.
+
 ## [0.9.97] - 2027-01-01 - Wholdar
 
 ### Added

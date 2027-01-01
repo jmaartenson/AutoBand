@@ -179,7 +179,7 @@ function AutoBandWindow.SuspendForSolo()
 end
 
 function AutoBandWindow.Show()
-    if AutoBand.solo_paused then return end
+    if not AutoBand.actions_enabled() then return end
     WindowSetShowing(AutoBandWindow.name, true)
     if legacy and not legacy.Active() then legacy.FitSidebar() end
     AutoBandWindow.show_selected_tab()

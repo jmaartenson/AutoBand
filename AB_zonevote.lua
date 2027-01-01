@@ -116,10 +116,11 @@ local function zonevote_sor_packet(text)
 end
 
 function AutoBand.OnZoneVoteChatLogUpdated(update_type, filter_type)
-    if AutoBand.solo_paused or not AutoBand.is_warband_enabled() or zonevote_legacy_sor() then return end
+    if not AutoBand.is_warband_enabled() or zonevote_legacy_sor() then return end
     if not (SystemData and SystemData.TextLogUpdate and SystemData.ChatLogFilters)
         or update_type ~= SystemData.TextLogUpdate.ADDED
         or filter_type ~= SystemData.ChatLogFilters.CHANNEL_9 then return end
+    if not AutoBand.actions_enabled() then return end
     local count = TextLogGetNumEntries("Chat")
     if count <= 0 then return end
     local _, entry_filter, text = TextLogGetEntry("Chat", count - 1)
@@ -477,7 +478,7 @@ local function zonevote_truthy_flag(value)
 end
 
 function AutoBand.zonevote_send_warband_message(message)
-    if AutoBand.solo_paused then return false end
+    if not AutoBand.actions_enabled() then return false end
     local text = AutoBand.zonevote_to_plain_text(message)
     local trace_enabled = AutoBand.zonevote_debug_enabled == true
     local kind = trace_enabled and zonevote_message_kind(text) or nil
@@ -1168,7 +1169,7 @@ function AutoBand.zonevote_apply_answer_vote_fallback(player_id, choice, count_b
 end
 
 function AutoBand.zonevote_send_selected_choice()
-    if AutoBand.solo_paused then return false end
+    if not AutoBand.actions_enabled() then return false end
     if AutoBand.zonevote_current_title_matches_result_table() ~= true then
         zonevote_debug("SelectChoice not handled by ZoneVote; falling back to stock")
         return false
@@ -1345,7 +1346,7 @@ function AutoBand.zonevote_build_choice_tooltip_text()
 end
 
 function AutoBand.zonevote_choice_combo_tooltip()
-    if AutoBand.solo_paused then return end
+    if not AutoBand.actions_enabled() then return end
     if AutoBand.zonevote_current_title_matches_result_table() ~= true then
         return
     end
@@ -1402,7 +1403,7 @@ function AutoBand.zonevote_install_choice_tooltip_hook()
 end
 
 function AutoBand.zonevote_send_result_announcement()
-    if AutoBand.solo_paused then return false end
+    if not AutoBand.actions_enabled() then return false end
     if AutoBand.zonevote_current_title_matches_result_table() ~= true then
         return false
     end
@@ -1449,7 +1450,7 @@ function AutoBand.zonevote_install_local_choice_hooks()
         ror_votewindow.AutoBandZoneVoteOriginalAnswerVote = ror_votewindow.AnswerVote
         ror_votewindow.AutoBandZoneVoteAnswerVoteHooked = true
         ror_votewindow.AnswerVote = function(player_id, choice)
-            if AutoBand.solo_paused then return ror_votewindow.AutoBandZoneVoteOriginalAnswerVote(player_id, choice) end
+            if not AutoBand.actions_enabled() then return ror_votewindow.AutoBandZoneVoteOriginalAnswerVote(player_id, choice) end
             local count_before = AutoBand.zonevote_get_choice_count(choice)
             local total_before = AutoBand.zonevote_get_total_votes_casted()
             local result = ror_votewindow.AutoBandZoneVoteOriginalAnswerVote(player_id, choice)
@@ -1477,7 +1478,7 @@ function AutoBand.zonevote_install_result_close_hook()
     ror_votewindow.AutoBandZoneVoteOriginalClose = ror_votewindow.Close
     ror_votewindow.AutoBandZoneVoteCloseHooked = true
     ror_votewindow.Close = function(stats)
-        if AutoBand.solo_paused then return ror_votewindow.AutoBandZoneVoteOriginalClose(stats) end
+        if not AutoBand.actions_enabled() then return ror_votewindow.AutoBandZoneVoteOriginalClose(stats) end
         if type(AutoBand.zonevote_close_locally_after_warband_leave) == "function"
             and AutoBand.zonevote_close_locally_after_warband_leave() == true
         then

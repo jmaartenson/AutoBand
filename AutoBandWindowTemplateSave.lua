@@ -10,6 +10,7 @@ function AutoBandWindowTemplateSave.Initialize()
 end
 
 function AutoBandWindowTemplateSave.OnOK()
+    if not AutoBand.runtime_enabled() then return end
     local callback = AutoBandWindowTemplateSave.callback
     if not callback then return end
     local name = tostring(TextEditBoxGetText(AutoBandWindowTemplateSave.name .. "NameEditBox"))

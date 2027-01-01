@@ -11,6 +11,7 @@ function AutoBandWindowTemplateDeleteConfirm.Initialize()
 end
 
 function AutoBandWindowTemplateDeleteConfirm.OnOK()
+    if not AutoBand.runtime_enabled() then return end
     local callback = AutoBandWindowTemplateDeleteConfirm.callback
     local template_name = AutoBandWindowTemplateDeleteConfirm.template_name
     AutoBandWindowTemplateDeleteConfirm.Hide()

@@ -113,7 +113,7 @@ function D.SetCovered(covered)
 end
 
 local function can_edit()
-    return AutoBand.inWarband and AutoBand.is_warband_enabled() and AutoBand.is_wb_leader()
+    return AutoBand.inWarband and AutoBand.is_warband_enabled() and AutoBand.live_warband() and AutoBand.is_wb_leader()
 end
 
 local function status(message)
@@ -174,7 +174,7 @@ function D.Refresh(message)
 end
 
 function D.Toggle()
-    if AutoBand.solo_paused then return end
+    if not AutoBand.actions_enabled() then return end
     if original then D.Close() return end
     if not DoesWindowExist(panel) then
         -- Outside the shell, WAR-64 draws its children but sends clicks
@@ -250,7 +250,8 @@ function D.Drop()
 end
 
 function D.Save()
-    if AutoBand.solo_paused or not draft or dragging or same(original, draft) then return end
+    if not draft or dragging or same(original, draft) then return end
+    if AutoBand.solo_paused or not AutoBand.live_warband() then return end
     local ok, reason = AutoBand.save_arrival_order(original, draft)
     if ok then D.Close() else D.Refresh(reason) end
 end
