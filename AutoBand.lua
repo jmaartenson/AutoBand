@@ -1066,7 +1066,11 @@ function command_queue.allowed(entry)
         if AutoBand.is_wb_leader() then return true end
         return entry.rule ~= "distance" and AutoBand.is_assistant()
     end
-    if source == "partynote" or source == "partynote_clear" or source == "leader_recruit"
+    if source == "form" then
+        return AutoBand.live_warband() == false and
+            (not AutoBand.is_party_active_safe() or GameData.Player.isGroupLeader == true)
+    end
+    if source == "partynote" or source == "partynote_clear" or source == "leader_recruit" or source == "zonevote"
         or source == "autokick" or source == "kick" then
         return AutoBand.is_wb_leader()
     end
@@ -1090,7 +1094,12 @@ function command_queue.bind_role_rule(rule, members, count, self_key)
 end
 
 function command_queue.prepare(entry)
-    if not command_queue.allowed(entry) then return false end
+    if not command_queue.allowed(entry) then
+        if entry.source == "form" and not AutoBand.live_warband() then clear_pending_search() end
+        return false
+    end
+    if entry.source == "recruit" and entry.target and not command_queue.same_contact(entry.target) then return false end
+    if entry.source == "organize" and entry.target and not command_queue.move_needed(entry.target) then return false end
     local decision = type(entry.rule) == "table" and entry.rule.decision
     if decision and not command_queue.role_decision_current(decision) then return false end
     if entry.source == "partynote_clear" and not command_queue.can_clear_note() then return false end
@@ -1942,8 +1951,24 @@ local function get_wbdata_and_count()
     return wbdata, count
 end
 
--- A replacement may reach the roster before BATTLEGROUP_UPDATED. Only read
--- the live names when a role or career tell or kick is actually due for dispatch.
+function command_queue.move_needed(move)
+    -- Recheck only the players in the due command. Earlier swaps in a cycle
+    -- may still be awaiting their roster event.
+    local left, right
+    for gid, group in ipairs(get_wbdata() or {}) do
+        for _, player in ipairs(group.players or {}) do
+            if player.name == move.left then left = gid end
+            if move.right and player.name == move.right then right = gid end
+        end
+        if left and not move.right then return left ~= move.to end
+        if left and right then
+            return left ~= right and not (left == move.to and right == move.from)
+        end
+    end
+    return false
+end
+
+-- A replacement may reach the roster before BATTLEGROUP_UPDATED.
 function command_queue.role_decision_current(decision)
     local s = AutoBand.saved
     if decision.tanks ~= s.max_tanks or decision.healers ~= s.max_healers or decision.dps ~= s.max_dps
@@ -1979,7 +2004,8 @@ function command_queue.forget_departed_members(roster)
         if not roster[tostring(name)] then warned[name] = nil end
     end
     command_queue.remove_if(function(entry)
-        return entry.source == "autokick" and entry.target and not roster[tostring(entry.target)]
+        return (entry.source == "autokick" or entry.source == "kick")
+            and entry.target and not roster[tostring(entry.target)]
     end)
 end
 
@@ -1996,6 +2022,7 @@ local function build_roster_signature(wbdata)
 
     local previous_count = tonumber(AutoBand.wb_roster_snapshot_count) or 0
     local previous_stamp = tonumber(AutoBand.wb_roster_snapshot_stamp) or 0
+    local shared, common_name = 0, nil
     local current_stamp = previous_stamp + 1
     local count = 0
     local player_count = 0
@@ -2009,6 +2036,8 @@ local function build_roster_signature(wbdata)
                     if lookup[name] ~= current_stamp then
                         if lookup[name] ~= previous_stamp then
                             changed = true
+                        else
+                            shared, common_name = shared + 1, name
                         end
                         lookup[name] = current_stamp
                         count = count + 1
@@ -2018,11 +2047,23 @@ local function build_roster_signature(wbdata)
         end
     end
 
-    if count ~= previous_count then
-        changed = true
+    -- Report an empty roster, but keep the last populated names and stamp.
+    -- The next roster tells us whether the same group returned after zoning.
+    if count == 0 then
+        if AutoBand.pending_group_leave_broadcast then command_queue.cancel_group_work() end
+        if previous_count > 0 and AutoBand.wb_roster_signature ~= "" then
+            command_queue.purge_autokick("autokick_enabled")
+        end
+        AutoBand.wb_roster_signature = ""
+        return "", 0
     end
 
-    if changed then
+    if changed or count ~= previous_count or AutoBand.wb_roster_signature == "" then
+        if previous_count > 1 and count > 1 and (shared == 0 or
+            (shared == 1 and AutoBand.normalize_wb_player_name(common_name) ==
+                AutoBand.normalize_wb_player_name(GameData.Player.name))) then
+            command_queue.group_replaced()
+        end
         AutoBand.wb_roster_snapshot_count = count
         for key, stamp in pairs(lookup) do
             if stamp ~= current_stamp then
@@ -2031,11 +2072,9 @@ local function build_roster_signature(wbdata)
         end
         -- Any departure can free a reserved slot. Reevaluate the target on the next pass.
         command_queue.purge_autokick("autokick_enabled")
-        if count > 0 then command_queue.forget_departed_members(lookup) end
+        command_queue.forget_departed_members(lookup)
         AutoBand.wb_roster_generation = (tonumber(AutoBand.wb_roster_generation) or 0) + 1
         AutoBand.wb_roster_signature = tostring(AutoBand.wb_roster_generation)
-    elseif AutoBand.wb_roster_signature == nil then
-        AutoBand.wb_roster_signature = ""
     end
 
     AutoBand.wb_roster_snapshot_stamp = current_stamp
@@ -3490,14 +3529,15 @@ function AutoBand.update_wb_arrival_tracking(wbdata)
     AutoBand.wb_arrival_lookup = new_lookup
 end
 
-local function cancel_group_work()
+function command_queue.cancel_group_work()
+    if AutoBand.zonevote_clear_result_state then AutoBand.zonevote_clear_result_state("group changed") end
     purge_warband_commands()
     clear_pending_search()
     AutoBand.pending_group_leave_broadcast = nil
 end
 
 local function reset_wb_roster_cache(preserve_arrival)
-    cancel_group_work()
+    command_queue.cancel_group_work()
     tanks_t_old, healers_t_old, dps_t_old, mdps_t_old, rdps_t_old = {}, {}, {}, {}, {}
     AutoBand.reset_distance_tracking()
     roles_last = {}
@@ -3888,7 +3928,6 @@ function AutoBand.apply_warband_enabled_state(opts)
         end
         if opts.refresh_now == true then
             AutoBand.OnPlayerEnteringWorldOrReload()
-            AutoBand.battlegroup_data_changed_core()
             AutoBand.refresh_settings_actions()
         end
         return true
@@ -3908,6 +3947,15 @@ local function clear_warband_purpose()
         AutoBand.current_purpose = nil
         AutoBand.refresh_settings_ui()
     end
+end
+
+function command_queue.group_replaced()
+    command_queue.cancel_group_work()
+    clear_warband_purpose()
+    AutoBand.reset_distance_tracking()
+    AutoBand.reset_wb_arrival_tracking()
+    AutoBand.backfill_notice_state = {}
+    AutoBand.rankreq_pending_notice_state = {}
 end
 
 -- Keep the preview and the actual promotion on one policy.
@@ -4021,7 +4069,14 @@ function AutoBand.sync_group_activity(event)
                 AutoBand.refresh_recruitment_preview()
             end
         elseif not group and event == "queue" then
-            cancel_group_work()
+            command_queue.cancel_group_work()
+        end
+        -- Recover a missed join even when solo play kept the addon running.
+        local missed = event == "poll" and in_wb and
+            (not AutoBand.inWarband or AutoBand.last_wb_player_count == 0)
+        if (event == "world" or missed) and AutoBand.is_warband_enabled() then
+            AutoBand.battlegroup_data_changed_core(in_wb)
+            AutoBand.action_refresh_pending = true
         end
         return not paused, in_wb
     end
@@ -4098,7 +4153,7 @@ function AutoBand.battlegroup_data_changed_core(in_wb)
     if AutoBand.inWarband and not was_in then
         AutoBand.suppressRoleNotifs = true
         AutoBand.suppressCounter = 4
-        AutoBand.pending_arrival_seed = true
+        AutoBand.pending_arrival_seed = not AutoBand.wb_arrival_order or #AutoBand.wb_arrival_order == 0
         AutoBand.pending_arrival_seed_attempts = 0
         if AutoBand.pending_search_roles_args then
             AutoBand.pending_search_roles_delay = 1
@@ -4122,14 +4177,20 @@ function AutoBand.battlegroup_data_changed_core(in_wb)
         if not self_name_lower and not detected_leader_name_lower then
             self_name_lower, detected_leader_name_lower = read_leader_names()
         end
-        if now_leader and self_name_lower then
-            AutoBand.last_wb_leader_name_lower = self_name_lower
-        elseif detected_leader_name_lower then
-            AutoBand.last_wb_leader_name_lower = detected_leader_name_lower
+        -- Only a populated roster establishes who led before a promotion.
+        if wb_count > 0 then
+            if now_leader and self_name_lower then
+                AutoBand.last_wb_leader_name_lower = self_name_lower
+            elseif detected_leader_name_lower and detected_leader_name_lower ~= self_name_lower then
+                AutoBand.last_wb_leader_name_lower = detected_leader_name_lower
+            end
         end
         -- PartyUtils may not know the new leader yet. Don't let a later
         -- promotion restart a disband or revive other privileged commands.
         if wb_count > 0 and not now_leader then
+            if was_leader and AutoBand.zonevote_clear_result_state then
+                AutoBand.zonevote_clear_result_state("leadership changed")
+            end
             command_queue.remove_if(function(entry) return not command_queue.allowed(entry) end)
             if AutoBand.pending_group_leave_broadcast == "disband" then
                 AutoBand.pending_group_leave_broadcast = nil
@@ -4148,7 +4209,7 @@ function AutoBand.battlegroup_data_changed_core(in_wb)
         AutoBand.last_wb_player_count = 0
         AutoBand.last_populated_wb_count = 0
     end
-    if not AutoBand.inWarband or wb_count > 0 then AutoBand.paused_member_count = nil end
+    if wb_count and wb_count > 0 then AutoBand.paused_member_count = nil end
     if AutoBand.inWarband and (was_in or paused_count) and not was_leader and now_leader then
         local was_self_leader = prev_leader_name_lower and self_name_lower and prev_leader_name_lower == self_name_lower
         if not was_self_leader then
@@ -4238,9 +4299,9 @@ function AutoBand.battlegroup_data_changed_core(in_wb)
 end
 
 function AutoBand.OnPlayerEnteringWorldOrReload()
-    AutoBand.sync_group_activity("world")
     AutoBand.DetermineRaceAndFaction()
     AutoBand.DeterminePlayerBaseRole()
+    AutoBand.sync_group_activity("world")
     AutoBand.refresh_warband_state()
     -- A group change must not restart the delayed stats and monitor announcements.
     if type(AutoBand.realmrank_handle_world_entry) == "function" then
@@ -5354,10 +5415,11 @@ end -- page defaults
 function AutoBand.update(elapsed)
     elapsed = tonumber(elapsed) or 0
     -- Group events drive transitions. Recover missed events without polling every frame.
-    if AutoBand.inWarband or AutoBand.observed_group or (AutoBand.saved and AutoBand.saved.allow_solo == false) then
+    local settings = AutoBand.saved
+    if settings and (settings.warband_enabled ~= false or settings.allow_solo == false) then
         AutoBand.solo_check_elapsed = (AutoBand.solo_check_elapsed or 0) + elapsed
         if AutoBand.solo_check_elapsed >= 0.5 then
-            AutoBand.sync_group_activity()
+            AutoBand.sync_group_activity("poll")
         end
     end
     -- CSV refresh, population stats and online monitoring have their own switches.
@@ -5712,7 +5774,7 @@ function AutoBand.enqueue_command(cmd, ticks, callback, source, rule, target, no
     if AutoBand.observed_group or (AutoBand.saved and AutoBand.saved.allow_solo == false) then
         local group = live_group()
         if not has_group(group) or lost_group(group) then
-            cancel_group_work()
+            command_queue.cancel_group_work()
             return false
         end
     end
@@ -5832,10 +5894,11 @@ function AutoBand.is_wb_leader(include_names)
         return false
     end
     local self_name, leader_name = read_leader_names()
-    -- The local flag can reflect a promotion before PartyUtils does.
+    -- Either source can lag during a handoff. A known contradiction must
+    -- never authorize a removal, even when the previous roster is cached.
     local player = GameData.Player
-    local leader = (self_name ~= nil and self_name == leader_name)
-        or (player.isGroupLeader == true and player.isWarbandAssistant ~= true)
+    local leader = player.isWarbandAssistant ~= true and player.isGroupLeader ~= false
+        and ((leader_name and leader_name == self_name) or (not leader_name and player.isGroupLeader == true))
     if include_names == true then return leader, self_name, leader_name end
     return leader
 end
@@ -6511,18 +6574,18 @@ function AutoBand.cmd_form(_args)
     if party_active then
         if is_party_open_flag() then
             AB_util.print("Converting party to warband...")
-            AutoBand.enqueue_command("/warbandc")
+            AutoBand.enqueue_command("/warbandc", nil, nil, "form")
         else
             AB_util.print("Opening party, then converting to warband...")
-            AutoBand.enqueue_command("/partyopen")
-            AutoBand.enqueue_command("/warbandc", FORM_WARBAND_DELAY_TICKS)
+            AutoBand.enqueue_command("/partyopen", nil, nil, "form")
+            AutoBand.enqueue_command("/warbandc", FORM_WARBAND_DELAY_TICKS, nil, "form")
         end
         return
     end
 
     AB_util.print("Creating open party, then converting to warband...")
-    AutoBand.enqueue_command("/openpartyinterest")
-    AutoBand.enqueue_command("/warbandc", FORM_WARBAND_DELAY_TICKS)
+    AutoBand.enqueue_command("/openpartyinterest", nil, nil, "form")
+    AutoBand.enqueue_command("/warbandc", FORM_WARBAND_DELAY_TICKS, nil, "form")
 end
 
 function AutoBand.cmd_dump(args)
@@ -9835,9 +9898,9 @@ function AutoBand.GetRoleIcons(role_key, generic_mode)
 end
 end -- role icons
 
-function command_queue.enqueue_advert(item, as_leader)
+function command_queue.enqueue_advert(item, as_leader, contact)
     local source = as_leader and "leader_recruit" or "recruit"
-    return AutoBand.enqueue_command(item.cmd, nil, nil, source, nil, nil, nil, item.key)
+    return AutoBand.enqueue_command(item.cmd, nil, nil, source, nil, contact, nil, item.key)
 end
 
 function AutoBand.auto_note()
@@ -9892,14 +9955,14 @@ function AutoBand.ensure_warband_before_search(args, skip_autoform)
         end
         AutoBand.pending_search_roles_delay = 1
         AB_util.print("Converting party to warband before searching for roles...")
-        AutoBand.enqueue_command("/warbandc")
+        AutoBand.enqueue_command("/warbandc", nil, nil, "form")
         return true
     end
 
     AutoBand.pending_search_roles_delay = FORM_WARBAND_DELAY_TICKS + 1
     AB_util.print("Forming warband before searching for roles...")
-    AutoBand.enqueue_command("/openpartyinterest")
-    AutoBand.enqueue_command("/warbandc", FORM_WARBAND_DELAY_TICKS)
+    AutoBand.enqueue_command("/openpartyinterest", nil, nil, "form")
+    AutoBand.enqueue_command("/warbandc", FORM_WARBAND_DELAY_TICKS, nil, "form")
     return true
 end
 
@@ -9915,7 +9978,7 @@ function AutoBand.resume_pending_search_roles()
     local wb = active and AutoBand.get_wb()
     if wb and wb.player_count ~= 0 then
         clear_pending_search()
-        AutoBand.cmd_search_roles(args, true)
+        if AutoBand.is_wb_leader() then AutoBand.cmd_search_roles(args, true) end
         return
     end
 
@@ -9980,6 +10043,15 @@ local function advert_leader(wb)
         if player.isGroupLeader then name = tostring(AutoBand.FixString(player.name)) end
     end)
     return name
+end
+
+function command_queue.same_contact(contact)
+    local _, leader = read_leader_names()
+    if not leader then
+        local wb = AutoBand.get_wb()
+        leader = wb and normalize_name_lowercase(advert_leader(wb))
+    end
+    return leader == contact
 end
 
 local function advert_zone(wb_obj, opts, warnings)
@@ -10267,7 +10339,9 @@ function AutoBand.build_search_roles_messages(args, opts)
         discord = discord_req_suffix, priority = priority_suffix,
     }
     if opts.preview_fields then return ad end
-    return advert_channels(ad, saved, warnings, region, lfg, want_t4)
+    local result, reason = advert_channels(ad, saved, warnings, region, lfg, want_t4)
+    if result and generic_mode then result.contact = normalize_name_lowercase(actual_leader_name_str) end
+    return result, reason
 end
 end
 
@@ -10403,7 +10477,7 @@ function AutoBand.cmd_search_roles(args, skip_autoform)
         AB_util.print(missing_text)
     end
     for _, item in ipairs(result.messages or {}) do
-        command_queue.enqueue_advert(item, as_leader)
+        command_queue.enqueue_advert(item, as_leader, result.contact)
     end
     AB_util.print("Search queued for " .. table.concat(result.feedback or {}, ", ") .. ".")
 end

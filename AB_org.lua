@@ -1229,8 +1229,9 @@ function AB_org.swap_players(groups, first, second)
     if AutoBand.live_org_verbose and not AutoBand.debugon then
         AB_util.print(string.format("LiveOrg: Enqueue Swap - %s with %s", tostring(left), tostring(right)))
     end
+    local swap = {left=left, right=right, from=g1 or first.fromgid, to=g2 or second.fromgid}
     AutoBand.enqueue_command(L"/warbandswap " .. towstring(left) .. L" " .. towstring(right),
-        nil, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil)
+        nil, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil, swap)
     AutoBand.organizer_leader_name = nil
 end
 
@@ -1255,7 +1256,8 @@ function AB_org.move_player(groups, edge)
             tostring(edge.name), edge.fromgid, edge.togid))
     end
     AutoBand.enqueue_command(L"/warbandmove " .. towstring(edge.name) .. L" " .. towstring(edge.togid),
-        3, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil)
+        3, nil, "organize", AB_org.is_distance_sort_active and "distance" or nil,
+        {left=edge.name, to=edge.togid})
 end
 
 -- Depth-first search returns 0 for direct moves, 2 while collecting a

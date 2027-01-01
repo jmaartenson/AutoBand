@@ -504,7 +504,7 @@ function AutoBand.zonevote_send_warband_message(message)
             .. " cmd=" .. zonevote_trace_clip(command))
     end
     if type(AutoBand.enqueue_command) == "function" then
-        local queued = AutoBand.enqueue_command(command, 1) == true
+        local queued = AutoBand.enqueue_command(command, 1, nil, "zonevote") == true
         if trace_enabled then
             zonevote_trace("send " .. kind
                 .. " queued=" .. tostring(queued)

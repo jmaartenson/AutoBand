@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.99] - 2027-01-01 - Wholdar
+
+### Fixed
+- Fixed issues when switching warbands, changing leaders or zoning.
+
 ## [0.9.98] - 2027-01-01 - Wholdar
 
 ### Fixed
