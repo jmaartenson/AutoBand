@@ -17,10 +17,12 @@ Click **Theme** to change the look. Blood & Iron, Wildwood and Moonrise use the 
 **Legacy** brings back the four tabs from 0.9.84. **Old Legacy** has the three tabs from 0.9.82.
 Both have a **More** button in the title bar for newer settings, including the recruitment editor.
 
-Tick **Pause solo** to pause warband features until you join a party or warband. Realm ranks, population stats and the online monitor keep updating. To resume while solo, click the AutoBand icon or type `/ab solo on`.
+With **Pause solo** checked, you can still open settings, edit templates and preview adverts. Warband actions resume when you join a party or warband if **Warband** is on. Realm ranks, population stats and the online monitor keep updating.
+
+For a CR16-39 warband, set **Max CR** to 39 for each role under **Roles & ranks** (**Config** in either legacy theme), or type `/ab maxcr 39`. Tick **Rank requirement** to enforce it. A CR40 player can still lead.
 
 To run `/ab org` from the AutoBand icon, tick **Left-click to organize** under **Role spread** or **More**.
-Right-click the icon and choose **Open AutoBand Window** to get back to settings.
+Right-click the icon for **Open settings**, **Organize warband** or **Recruit now**.
 
 The Recruit icon lets you advertise with one click. Turn it off under **Warband** or **More**.
 

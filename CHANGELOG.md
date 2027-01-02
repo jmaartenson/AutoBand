@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.100] - 2027-01-02 - Wholdar
+
+### Added
+- You can now set a **Max CR** for each role. A cap of 39 allows CR16-39.
+- Added **Lowbies** as a warband purpose.
+
+### Changed
+- Backfill now keeps at most one spot open instead of two.
+- You can now edit settings and templates while **Pause solo** is active.
+- Shortened kick PMs and heads-up messages.
+
+### Fixed
+- Fixed unresponsive buttons in Templates and tabs overlapping **Close** in both legacy themes.
+
 ## [0.9.99] - 2027-01-01 - Wholdar
 
 ### Fixed

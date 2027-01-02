@@ -11,7 +11,8 @@ function AutoBandWindowTemplateDeleteConfirm.Initialize()
 end
 
 function AutoBandWindowTemplateDeleteConfirm.OnOK()
-    if not AutoBand.runtime_enabled() then return end
+    -- Ignore a stale confirmation between losing the group and the pause transition.
+    if not AutoBand.solo_paused and not AutoBand.runtime_enabled() then return end
     local callback = AutoBandWindowTemplateDeleteConfirm.callback
     local template_name = AutoBandWindowTemplateDeleteConfirm.template_name
     AutoBandWindowTemplateDeleteConfirm.Hide()

@@ -9,13 +9,13 @@
     <!--*******************************************************************-->
     <!--                      Whole Window Definition                      -->
     <!--*******************************************************************-->
-    <!-- Groups page: presets, four-group layout, placement. Instance AutoBandWindowTemplateTab. -->
+    <!-- The page extends through the footer so its buttons receive mouse input. -->
     <Window name="AutoBandWindowTemplate" layer="secondary" movable="false">
         <Anchors>
             <Anchor point="topleft" relativePoint="topleft" relativeTo="AutoBandTabsWindow">
                 <AbsPoint x="0" y="0" />
             </Anchor>
-            <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandTabsWindow">
+            <Anchor point="bottomright" relativePoint="bottomright" relativeTo="AutoBandWindow">
                 <AbsPoint x="0" y="0" />
             </Anchor>
         </Anchors>
@@ -337,7 +337,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="264" y="27" />
+                        <AbsPoint x="264" y="-51" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -352,7 +352,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="24" y="27" />
+                        <AbsPoint x="24" y="-51" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>
@@ -367,7 +367,7 @@
                 </Size>
                 <Anchors>
                     <Anchor point="bottomleft" relativePoint="topleft" relativeTo="$parent">
-                        <AbsPoint x="424" y="27" />
+                        <AbsPoint x="424" y="-51" />
                     </Anchor>
                 </Anchors>
                 <EventHandlers>

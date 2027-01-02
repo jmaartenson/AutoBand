@@ -128,6 +128,7 @@ function ACTIONS.ApplyButton()
     if not warband_enabled() then
         return false, "Warband features are off."
     end
+    if not AutoBand.actions_enabled() then return false, "Paused while solo." end
     if not (AutoBand.is_wb_leader() == true or AutoBand.debugon == true) then
         return false, "Leader only."
     end
@@ -148,6 +149,7 @@ function ACTIONS.OrgButton()
     if not warband_enabled() then
         return false, "Warband features are off."
     end
+    if not AutoBand.actions_enabled() then return false, "Paused while solo." end
     if not (AutoBand.is_wb_leader() == true or AutoBand.is_assistant() == true or AutoBand.debugon == true) then
         return false, "Leader or assistant only."
     end
@@ -394,7 +396,7 @@ function AutoBandWindowTemplate.load_template(name, display_only)
     ButtonSetDisabledFlag(AutoBandWindowTemplate.defaultcheckbox_name, is_special)
     if (is_special) then
         if (name == AB_const.CURRENT_WB) then
-            temp = AB_template.from_wb(AutoBand.get_wb())
+            temp = AutoBand.actions_enabled() and AB_template.from_wb(AutoBand.get_wb()) or AB_const.EMPTY_WB_TEMPLATE
         elseif (name == AB_const.EMPTY_TEMPLATE) then
             if not display_only and type(AutoBand.restore_normal_template_settings) == "function" then
                 AutoBand.restore_normal_template_settings({ silent = true, template_name = name })

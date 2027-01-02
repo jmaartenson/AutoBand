@@ -10,7 +10,8 @@ function AutoBandWindowTemplateSave.Initialize()
 end
 
 function AutoBandWindowTemplateSave.OnOK()
-    if not AutoBand.runtime_enabled() then return end
+    -- Ignore a stale confirmation between losing the group and the pause transition.
+    if not AutoBand.solo_paused and not AutoBand.runtime_enabled() then return end
     local callback = AutoBandWindowTemplateSave.callback
     if not callback then return end
     local name = tostring(TextEditBoxGetText(AutoBandWindowTemplateSave.name .. "NameEditBox"))

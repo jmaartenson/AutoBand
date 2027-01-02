@@ -302,13 +302,9 @@ end
 function M.next_career(plan, role)
     for _, target in ipairs(plan.slots) do
         if target.key == role and target.need > 0 then
-            return M.short_name(target.id)
+            return M.name(target.id)
         end
     end
-end
-
-function M.reason(plan, role)
-    return "this spot is reserved for " .. M.next_career(plan, role) .. ". Please try again later."
 end
 
 M.hard_rule = { autokick_enabled = true, enforce_careers = true }

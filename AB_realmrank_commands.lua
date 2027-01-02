@@ -612,15 +612,19 @@ function AutoBand.cmd_list_rank(_args)
             if rank_value == nil then
                 rank_value = tonumber(player.level) or 0
             end
-            str = str .. tostring(player.name) .. "(" .. metric .. " " .. tostring(rank_value) .. " < " .. tostring(player.required_rank) .. ") "
+            local comparison = AutoBand.saved.max_cr_enabled and
+                (" outside " .. AutoBand.format_rank_requirement_value(player.required_rank)) or
+                (" < " .. tostring(player.required_rank))
+            str = str .. tostring(player.name) .. "(" .. metric .. " " .. tostring(rank_value) .. comparison .. ") "
         end
         AB_util.print(AB_const.HEADER_MARGIN ..
-            " Players below configured rank requirements " ..
+            (AutoBand.saved.max_cr_enabled and " Players outside the CR range " or " Players below configured rank requirements ") ..
             AB_const.HEADER_MARGIN ..
             " (#" .. #players .. ")")
         AB_util.print(str)
     else
-        AB_util.print("No players are currently below configured rank requirements.")
+        AB_util.print(AutoBand.saved.max_cr_enabled and "All known ranks are within the CR range."
+            or "No players are currently below configured rank requirements.")
     end
     if unresolved and #unresolved > 0 then
         local unresolved_names = {}
@@ -694,7 +698,26 @@ local function print_rank_requirement_summary()
     AB_util.print("Minimum rank requirement (dps): " .. AutoBand.format_rank_requirement_value(dps_rank))
 end
 
+function AutoBand.cmd_maxcr(args)
+    local value = tostring(args and args[1] or "status"):lower()
+    local cap = tonumber(value)
+    if args and args[2] or (value ~= "status" and value ~= "on" and value ~= "off"
+        and (not cap or cap < 1 or cap > AB_const.MAX_CR_CAP or cap ~= math.floor(cap))) then
+        AB_util.print("Usage: /ab maxcr [on|off|status|1-39]")
+        return
+    end
+    if value ~= "status" then AutoBand.set_max_cr_enabled(value ~= "off", cap) end
+    local tank, healer, dps = AutoBand.get_saved_rank_requirements()
+    local mode = AutoBand.saved.max_cr_enabled and "Max CR on" or "Max CR off"
+    local status = AutoBand.saved.autokick_low_rank_enabled and "" or " (Rank requirement off)"
+    AB_util.print(mode .. " - " .. AutoBand.build_rank_requirement_text(tank, healer, dps) .. status)
+end
+
 local function parse_rank_requirement_argument(args, role_key)
+    if AutoBand.saved.max_cr_enabled then
+        AB_util.print("Max CR is on. Use /ab maxcr off before setting a minimum.")
+        return nil
+    end
     if args[1] == nil then
         AB_util.print("[error] Missing argument")
         return nil
@@ -819,12 +842,11 @@ function AutoBand.cmd_kick_rank(_args)
     end
     local players, unresolved = AutoBand.get_low_rank(nil, { include_unknown_rr = true })
     if (#players > 0) then
-        AB_util.print("Kicking players below rank requirements")
+        AB_util.print(AutoBand.saved.max_cr_enabled and "Kicking players outside the CR range" or "Kicking players below rank requirements")
         for _, player in ipairs(players) do
             local needed = player.required_rank or AutoBand.get_effective_saved_rank_requirement_for_role(player.role)
-            local metric = player.required_metric or AutoBand.get_rank_requirement_metric_label(needed)
-            AutoBand.enqueue_kick(player.name,
-                "you don't meet the " .. metric .. " requirement (" .. tostring(needed) .. "+)")
+            local reason = AutoBand.rank_kick_reason(needed, player.level)
+            AutoBand.enqueue_kick(player.name, reason, "kick", "manual_rank")
         end
     else
         AB_util.print("No players currently fail the configured rank requirements.")

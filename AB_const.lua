@@ -2,7 +2,7 @@
 -- The constants
 
 AB_const = {}
-AB_const.VERSION = "0.9.99"
+AB_const.VERSION = "0.9.100"
 
 -- Store the key, independent of the dropdown order or label.
 AB_const.UI_THEMES = {
@@ -163,6 +163,8 @@ AB_const.MINIMUM_RANK_TANK = AB_const.MINIMUM_RANK
 AB_const.MINIMUM_RANK_HEALER = 16
 AB_const.MINIMUM_RANK_DPS = AB_const.MINIMUM_RANK
 AB_const.MAXIMUM_RANK = 70
+AB_const.MAX_CR_CAP = 39
+AB_const.DISTANCE_REMOVAL = "You were too far from the WB leader. Feel free to rejoin when you're closer!"
 AB_const.RANK_REQUIREMENT_CHANGE_GRACE_SECONDS = 10
 AB_const.ABBREVATIONS = { ["LEADER"] = "L", ["ASSISTANT"] = "A" }
 
@@ -248,6 +250,7 @@ AB_const.WARBAND_PURPOSES = {
     ["event"] = { display = "EventBoss", description = "Killing EventBoss" },
     ["fort"] = { display = "Fortress", description = "Fortress battle" },
     ["lotd"] = { display = "LotD", description = "Land of the Dead event" },
+    ["lowbies"] = { display = "Lowbies", description = "Warband for lower ranks" },
     ["overflow"] = { display = "Overflow", description = "Supporting other WBs" },
     ["ranking"] = { display = "Ranking keep", description = "Ranking up keep" },
     ["relic"] = { display = "Relic", description = "Sigmartag Relic" },
@@ -276,6 +279,9 @@ AB_const.PURPOSE_ALIASES = {
     -- Fort
     ["fort"] = "fort",
     ["fortress"] = "fort",
+    -- Lowbies
+    ["lowbies"] = "lowbies",
+    ["lowbie"] = "lowbies",
     -- Land of the Dead
     ["lotd"] = "lotd",
     ["land"] = "lotd",

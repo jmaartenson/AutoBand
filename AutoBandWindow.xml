@@ -312,7 +312,7 @@
 
             <Label name="$parentWarbandDisabledLabel" inherits="EA_Label_DefaultText" font="font_clear_small_bold" textalign="leftcenter" wordwrap="false" handleinput="true" mouseovertext="false" layer="overlay">
                 <Size>
-                    <AbsPoint x="40" y="20" />
+                    <AbsPoint x="76" y="20" />
                 </Size>
                 <Anchors><Anchor point="topleft" relativePoint="topleft" relativeTo="$parent"><AbsPoint x="496" y="36" /></Anchor></Anchors>
                 <Color r="255" g="128" b="64" />

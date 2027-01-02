@@ -167,7 +167,7 @@ function ACTIONS.ZoneVoteButton(leader)
 end
 
 -- Leaders and members alike may search (as /ab searchroles).
-function AutoBandWindowTools.CanManualSearch()
+function ACTIONS.SearchRoleButton()
     if not warband_enabled() then
         return false, WB_OFF
     end
@@ -183,7 +183,16 @@ function AutoBandWindowTools.CanManualSearch()
     end
     return true, nil, args
 end
-ACTIONS.SearchRoleButton = AutoBandWindowTools.CanManualSearch
+-- Draw once with a shared membership check. Clicks and tooltips check again
+-- because the client can lose its group before delivering the leave event.
+local function can(action)
+    if not AutoBand.actions_enabled() then return false, warband_enabled() and "Paused while solo." or WB_OFF end
+    return ACTIONS[action]()
+end
+
+function AutoBandWindowTools.CanManualSearch()
+    return can("SearchRoleButton")
+end
 
 -- The floating control is independent of page visibility and template settings.
 -- Each sheet follows scripts/build_recruit_atlas.py. The icon and trim
@@ -358,14 +367,15 @@ function AutoBandWindowTools.PermissionsChanged(leader)
 end
 
 function AutoBandWindowTools.RefreshActionButtons(changes_only)
-    local leader = warband_enabled() and is_leader()
+    local active = AutoBand.actions_enabled()
+    local leader = active and warband_enabled() and is_leader()
     for _, button in ipairs(GATED_BUTTONS) do
-        local ok = ACTIONS[button](leader)
+        local ok = active and ACTIONS[button](leader)
         if button == "OrganizeButton" then last_organize = ok end
         C.set_action_enabled(P .. button, ok, changes_only)
         if button == "SearchRoleButton" then AutoBandWindowTools.RefreshRecruitAction(ok) end
     end
-    local purpose_editable = ACTIONS.PurposeComboBox(leader) == true
+    local purpose_editable = active and ACTIONS.PurposeComboBox(leader) == true
     if changes_only and last_purpose_editable == purpose_editable then return end
     ComboBoxSetDisabledFlag(P .. "PurposeComboBox", false)
     local rgb = purpose_editable and C.TEXT or C.DIM
@@ -379,12 +389,10 @@ end
 local BUTTON_OF = { OrganizeDistance = "OrganizeButton" }
 
 local function ready(action)
-    if ACTIONS[action]() then
-        return true
-    end
+    if can(action) then return true end
     local button = BUTTON_OF[action] or action
-    local ok = ACTIONS[button]()
-    C.set_action_enabled(P .. button, ok)
+    -- A failed distance sort may still allow ordinary organizing.
+    C.set_action_enabled(P .. button, button ~= action and can(button))
     return false
 end
 
@@ -439,7 +447,7 @@ function AutoBandWindowTools.Initialize()
     local arrival_label_width = C.natural_text_size(P .. "ArrivalTagsLabel", nil, #"Arrival tags")
     WindowSetDimensions(P .. "ArrivalTagsLabel", arrival_label_width and math.ceil(arrival_label_width) or 99, 26)
     C.label(P .. "KickOfflineLabel", "Too far", C.TEXT)
-    C.label(P .. "KickRankLabel", "Low rank", C.TEXT)
+    C.label(P .. "KickRankLabel", "Rank", C.TEXT)
     C.label(P .. "KickZoneLabel", "Outside leader and assistant zones", C.TEXT)
     for _, func in pairs(AutoBandWindowTools.tools_data) do
         ButtonSetCheckButtonFlag(P .. func.button, true)
@@ -646,7 +654,7 @@ function AutoBandWindowTools.OnPurposeChanged()
     if refreshing then
         return
     end
-    if not ACTIONS.PurposeComboBox() then
+    if not can("PurposeComboBox") then
         -- Allow browsing, but restore the current value without running a command.
         refreshing = true
         refresh_purpose()
@@ -699,6 +707,7 @@ function AutoBandWindowTools.OnZoneVoteButton()
 end
 
 function AutoBandWindowTools.OnArrivalLink()
+    if not AutoBand.actions_enabled() then return end
     if AutoBandWindowLegacy and AutoBandWindowLegacy.CloseMore() then return end
     AutoBandWindowArrivals.Toggle()
 end
@@ -878,7 +887,10 @@ local TOOLTIPS = {
     OrganizeButton = "Sorts the warband into groups.\nRight-click: keep nearby players together.",
     ScoreboardButton = "Previews the scoreboard.",
     ZoneVoteButton = "Starts a zone vote.",
-    ArrivalLink = "View or edit arrival order for backfill.",
+    ArrivalLink = function()
+        if not AutoBand.actions_enabled() then return warband_enabled() and "Arrivals are paused while solo." or WB_OFF end
+        return "View or edit arrival order for backfill."
+    end,
     SearchRoleButton = "Posts what the warband needs.",
     PrintButton = "Lists the checked members in chat.",
     KickButton = kick_tooltip,
@@ -912,7 +924,7 @@ local TOOLTIPS = {
     OrganizeHeader = "Sorts the warband into groups by role.",
     KickOfflineCheckBox = "Too-far members, except Protect/Promote.",
     KickZoneCheckBox = "Members outside the leader's/assistants' zones.",
-    KickRankCheckBox = "Members below the rank requirement.",
+    KickRankCheckBox = "Members outside the configured rank limits.",
     SearchRoleChan1CheckBox = "Manual search posts in Region.",
     SearchRoleChanT4CheckBox = "Manual search posts in /t4.",
     SearchRoleChan5CheckBox = "Manual search posts in LFG.",
@@ -944,9 +956,8 @@ local function tooltip_for(control)
     if text == nil then
         return nil
     end
-    local action = ACTIONS[control]
-    if action then
-        local ok, reason = action()
+    if ACTIONS[control] then
+        local ok, reason = can(control)
         if not ok then
             -- early: no preview builder runs for an unavailable action
             local status = (control == "PurposeComboBox" or control == "PurposeLabel") and "Read-only: " or "Unavailable: "

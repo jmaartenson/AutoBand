@@ -107,7 +107,7 @@ end
 
 local function wbleader_features_enabled()
     if AutoBand and type(AutoBand.is_warband_enabled) == "function" then
-        return AutoBand.is_warband_enabled() == true
+        return not AutoBand.solo_paused and AutoBand.is_warband_enabled() == true
     end
     return true
 end
@@ -1826,6 +1826,10 @@ end
 
 function WBLeaders.Refresh(opts)
     opts = opts or {}
+    if not AutoBand.actions_enabled() then
+        if opts.print_results then WBLeaders.PrintResults(WBLeaders.Collect({ request_open_party = false })) end
+        return false
+    end
     local pending = WBLeaders.pending_refresh
     if pending then
         pending.print_results = pending.print_results or opts.print_results == true

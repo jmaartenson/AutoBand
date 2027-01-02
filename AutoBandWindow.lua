@@ -58,17 +58,16 @@ function AutoBandWindow.showing()
 end
 
 function AutoBandWindow.RefreshWarbandEnabledState()
-    local disabled = is_warband_disabled()
     local title_label_name = AutoBandWindow.name .. "TitleBarText"
     if not window_exists(title_label_name) or not window_exists(AutoBandWindow.warband_disabled_label_name) then
         return false
     end
     LabelSetText(title_label_name, L"AutoBand")
-    local native = legacy and legacy.Active()
-    if native then legacy.Title(disabled) end
-    LabelSetText(AutoBandWindow.warband_disabled_label_name, native and L"WB OFF" or L"OFF")
+    local status = AutoBand.warband_status()
+    if legacy and legacy.Active() then legacy.Title(status) end
+    LabelSetText(AutoBandWindow.warband_disabled_label_name, towstring(status or ""))
     LabelSetTextColor(AutoBandWindow.warband_disabled_label_name, 255, 128, 64)
-    WindowSetShowing(AutoBandWindow.warband_disabled_label_name, disabled)
+    WindowSetShowing(AutoBandWindow.warband_disabled_label_name, status ~= nil)
     return true
 end
 
@@ -173,13 +172,12 @@ end
 
 function AutoBandWindow.SuspendForSolo()
     if AutoBandWindowArrivals then AutoBandWindowArrivals.SuspendForSolo() end
-    if AutoBandWindow.showing() then AutoBandWindow.Hide() end
+    close_template_dialogs()
     if AutoBandWindowScoreboardPreview then AutoBandWindowScoreboardPreview.Hide() end
     if AutoBandWindowLeaderPromotionPopup then AutoBandWindowLeaderPromotionPopup.Hide() end
 end
 
 function AutoBandWindow.Show()
-    if not AutoBand.actions_enabled() then return end
     WindowSetShowing(AutoBandWindow.name, true)
     if legacy and not legacy.Active() then legacy.FitSidebar() end
     AutoBandWindow.show_selected_tab()
@@ -357,7 +355,7 @@ function AutoBandWindow.OnClickPauseSoloLabel()
 end
 
 function AutoBandWindow.OnPauseSoloMouseOver()
-    C.show_tooltip("Pause AutoBand while you are not in a party or warband.")
+    C.show_tooltip("Pause warband actions while solo.")
 end
 
 function AutoBandWindow.OnPmBlockCheckBox()
@@ -391,10 +389,12 @@ function AutoBandWindow.OnStripMouseOverEnd()
 end
 
 function AutoBandWindow.OnWarbandDisabledMouseOver()
-    if not is_warband_disabled() then
-        return
+    local status = AutoBand.warband_status()
+    if status == "OFF" then
+        C.show_tooltip("Warband features are off. Right-click for the menu.")
+    elseif status == "PAUSED" then
+        C.show_tooltip("Resumes when you join a party or warband. Right-click for the menu.")
     end
-    C.show_tooltip("Warband features are off. Right-click for the menu.")
 end
 
 function AutoBandWindow.OnWarbandDisabledMouseOverEnd()
@@ -402,7 +402,7 @@ function AutoBandWindow.OnWarbandDisabledMouseOverEnd()
 end
 
 function AutoBandWindow.OnWarbandDisabledRightClick()
-    if not is_warband_disabled() then
+    if not AutoBand.warband_status() then
         return
     end
     C.hide_tooltip()

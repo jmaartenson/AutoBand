@@ -90,6 +90,9 @@ end
 
 local function step_rank(current, delta, shift)
     current = normalize_rank(current)
+    if saved("max_cr_enabled") then
+        return math.max(1, math.min(AB_const.MAX_CR_CAP, current + delta * (shift and 10 or 1)))
+    end
     if shift then
         -- Stay on valid CR/RR values when a ten-rank step crosses CR40.
         return normalize_rank(current + delta * 10)
@@ -116,6 +119,7 @@ end
 -- The rank controls stop at the first and last rank.
 local function rr_increase_possible(current)
     current = normalize_rank(current)
+    if saved("max_cr_enabled") then return current < AB_const.MAX_CR_CAP end
     if current >= AB_const.MAXIMUM_RANK then
         return false, "Already at the maximum."
     end
@@ -219,16 +223,28 @@ end
 local RANK_PLUS = { min_rank_tank = "ButtonPlusRank", min_rank_healer = "ButtonPlusHealerRank", min_rank_dps = "ButtonPlusDpsRank" }
 local RANK_MINUS = { min_rank_tank = "ButtonMinusRank", min_rank_healer = "ButtonMinusHealerRank", min_rank_dps = "ButtonMinusDpsRank" }
 
+-- A CSV refresh only changes whether a minimum can be raised into RR.
+function AutoBandWindowConfig.RefreshRankAvailability(ranks)
+    ranks = ranks or rank_fields()
+    for field, button in pairs(RANK_PLUS) do
+        local disabled = rr_increase_possible(ranks[field]) ~= true
+        if ButtonGetDisabledFlag(P .. button) ~= disabled then
+            ButtonSetDisabledFlag(P .. button, disabled)
+        end
+    end
+end
+
 function AutoBandWindowConfig.refresh_min_rank()
     local ranks = rank_fields()
-    for field, button in pairs(RANK_PLUS) do
-        ButtonSetDisabledFlag(P .. button, rr_increase_possible(ranks[field]) ~= true)
-        ButtonSetDisabledFlag(P .. RANK_MINUS[field], normalize_rank(ranks[field]) <= 1)
+    AutoBandWindowConfig.RefreshRankAvailability(ranks)
+    for field, button in pairs(RANK_MINUS) do
+        ButtonSetDisabledFlag(P .. button, normalize_rank(ranks[field]) <= 1)
     end
     C.label(P .. "MinRankValueLabel", tostring(ranks.min_rank_tank))
     C.label(P .. "MinHealerRankValueLabel", tostring(ranks.min_rank_healer))
     C.label(P .. "MinDpsRankValueLabel", tostring(ranks.min_rank_dps))
     C.check(P .. "KickLowRankCheckBox", saved("autokick_low_rank_enabled"))
+    C.check(P .. "MaxCRCheckBox", saved("max_cr_enabled"))
     set_active({ "RankReqLabel", "MinRankValueLabel", "HealerRankReqLabel", "MinHealerRankValueLabel", "DpsRankReqLabel",
         "MinDpsRankValueLabel" }, saved("autokick_low_rank_enabled"),
         { "ButtonPlusRank", "ButtonMinusRank", "ButtonPlusHealerRank", "ButtonMinusHealerRank", "ButtonPlusDpsRank", "ButtonMinusDpsRank" })
@@ -536,6 +552,7 @@ function AutoBandWindowConfig.Initialize()
     C.label(P .. "AltCheckLabel", "Alt-Spec check", C.TEXT)
     C.init_info_link(P .. "CustomRolesLink", "Custom roles")
     C.label(P .. "AutoKickLowRankLabel", "Rank requirement", C.TEXT)
+    C.label(P .. "MaxCRLabel", "Max CR", C.TEXT)
     C.label(P .. "RankReqLabel", "Tank")
     C.label(P .. "HealerRankReqLabel", "Heal")
     C.label(P .. "DpsRankReqLabel", "DPS")
@@ -555,7 +572,7 @@ function AutoBandWindowConfig.Initialize()
     C.label(P .. "PrefixColorLabel", "Prefix", C.TEXT)
     C.label(P .. "PrefixGuildLabel", "Guild link prefix", C.TEXT)
     C.label(P .. "LeadColorLabel", "Leader", C.TEXT)
-    C.init_checks(P, { "Kick", "DpsWeighting", "AltCheck", "ExcludeRealmHealerAltSpec", "BWSorcAsMDPS", "KickLowRank",
+    C.init_checks(P, { "Kick", "DpsWeighting", "AltCheck", "ExcludeRealmHealerAltSpec", "BWSorcAsMDPS", "KickLowRank", "MaxCR",
         "BackFill", "BackFillNoHeadsUps", "KickToofar", "KickRvRZones", "KickIgnore", "KickStealthers", "RestrictRace",
         "CommonRaceNames", "PrefixGuild" })
 end
@@ -604,6 +621,13 @@ function AutoBandWindowConfig.OnBWSorcAsMDPSCheckBox()
         AutoBand.cmd_toggle_bw_sorc_mdps({})
     end
     AutoBandWindowConfig.Refresh({})
+end
+
+function AutoBandWindowConfig.OnMaxCRCheckBox()
+    local enabled = pressed("MaxCRCheckBox")
+    if enabled ~= saved("max_cr_enabled") then
+        AutoBand.cmd_maxcr({enabled and "on" or "off"})
+    end
 end
 
 function AutoBandWindowConfig.OnKickLowRankCheckBox()
@@ -659,7 +683,7 @@ local LABEL_TARGETS = {
     AutoKickNoteLabel = "Kick", DpsWeightingNoteLabel = "DpsWeighting",
     AltCheckLabel = "AltCheck", PrefixGuildLabel = "PrefixGuild",
     ExcludeRealmHealerAltSpecLabel = "ExcludeRealmHealerAltSpec", BWSorcAsMDPSLabel = "BWSorcAsMDPS",
-    AutoKickLowRankLabel = "KickLowRank", BackFillLabel = "BackFill", BackFillNoHeadsUpsLabel = "BackFillNoHeadsUps",
+    MaxCRLabel = "MaxCR", AutoKickLowRankLabel = "KickLowRank", BackFillLabel = "BackFill", BackFillNoHeadsUpsLabel = "BackFillNoHeadsUps",
     AutoKickToofarLabel = "KickToofar", AutoKickRvRZonesLabel = "KickRvRZones", KickIgnoreLabel = "KickIgnore",
     AutoKickStealthersLabel = "KickStealthers", RestrictRaceLabel = "RestrictRace", CommonRaceNamesLabel = "CommonRaceNames",
 }
@@ -848,10 +872,16 @@ local function inactive_line(key, name)
 end
 
 local function rank_tip(role)
-    local text = role .. " minimum: CR1-40 or RR45+. Shift-click: +/-10."
-    local ok, reason = rr_allowed()
-    if not ok then
-        text = text .. "\nUnavailable above 40: " .. tostring(reason)
+    local tank, healer, dps = AutoBand.get_saved_rank_requirements()
+    local value = role == "Tank" and tank or role == "Healer" and healer or dps
+    local max_cr = saved("max_cr_enabled")
+    local text = role .. (max_cr and ": " or " min: ") .. AutoBand.format_rank_requirement_value(value)
+    text = text .. "  (Shift-click: +/-10)"
+    if not max_cr then
+        local ok, reason = rr_allowed()
+        if not ok then
+            text = text .. "\nUnavailable above 40: " .. tostring(reason)
+        end
     end
     return text .. inactive_line("autokick_low_rank_enabled", "Rank requirement")
 end
@@ -880,7 +910,8 @@ local TOOLTIPS = {
     AltCheck = "Uses spec to choose some roles.",
     ExcludeRealmHealerAltSpec = function() return AB_const.GetExcludeRealmHealerAltSpecTooltip() end,
     BWSorcAsMDPS = function() return "Counts " .. tostring(AB_const.GetBWSorcAsMDPSLabel()) .. "." end,
-    KickLowRank = "Kicks players below the rank requirement.",
+    KickLowRank = "Enforce the rank limits for each role.",
+    MaxCR = "Treats the rank req as a max instead of a min.",
     RankReq = function() return rank_tip("Tank") end,
     MinRank = function() return rank_tip("Tank") end,
     HealerRankReq = function() return rank_tip("Healer") end,
@@ -888,7 +919,7 @@ local TOOLTIPS = {
     DpsRankReq = function() return rank_tip("DPS") end,
     MinDpsRank = function() return rank_tip("DPS") end,
     BackFill = function()
-        local text = "Fills fast, then trims the newest extras."
+        local text = "Keeps one spot open when a replacement is needed."
         if not saved("autokick_enabled") and not saved("autokick_low_rank_enabled") then
             text = text .. "\nNo effect without Auto enforce or Rank requirement."
         end
@@ -896,7 +927,7 @@ local TOOLTIPS = {
     end,
     Kick = function()
         if saved("backfill_enabled") then
-            return "BackFill allows extra roles while filling.\nTrims newest extras to keep room for missing roles."
+            return "BackFill lets extra players stay until the WB needs a spot."
         end
         return "Kicks members over the role caps."
     end,

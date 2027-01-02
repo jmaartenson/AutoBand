@@ -65,7 +65,10 @@ local ROLE_UPDATE_INTERVAL = 1
 local ARRIVAL_SEED_MAX_ATTEMPTS = 5
 local FORM_WARBAND_DELAY_TICKS = 10
 local BACKFILL_ROUTE_STATUS_MAX_ENTRIES = 6
-local ROLE_CAP_BACKFILL_MAX_OPEN_SLOTS = 2
+-- A single opening can take any missing role, career or rank. Only fillers
+-- are eligible for removal, so a qualified roster can use all 24 places.
+local BACKFILL_TARGET = AB_const.MAX_WB_GROUPS * AB_const.GROUP_SIZE - 1
+local BACKFILL_WARN_AT = 20
 local PREFIX_LINK_DATA_OPEN_GUI = "AUTOBAND_PREFIX_OPEN_GUI"
 local KILLBOARD_LINK_DATA_TAG = "AUTOBAND_KILLBOARD_CHAR"
 local KILLBOARD_CHARACTER_URL_PREFIX = "https://killboard.returnofreckoning.com/character/"
@@ -392,6 +395,7 @@ local function apply_defaults(saved)
         autokick_enabled = AB_const.AUTOKICK,
         autokick_toofar_enabled = AB_const.AUTOKICKTOOFAR,
         autokick_low_rank_enabled = AB_const.KICKLOWRNK,
+        max_cr_enabled = false,
         autonote_enabled = AB_const.AUTONOTE,
         autopartynote_enabled = AB_const.AUTOPARTYNOTE,
         notify_buffs_enabled = true,
@@ -610,7 +614,7 @@ local function register_commands()
         ["leadertell"] = { f = AutoBand.cmd_toggle_wbleader_tell_alert, help = "" },
         ["testwbleadtell"] = { f = AutoBand.cmd_test_wbleader_tell_alert, help = "" },
         ["wbleadtelltest"] = { f = AutoBand.cmd_test_wbleader_tell_alert, help = "" },
-        ["solo"] = { f = AutoBand.cmd_solo, help = "[on|off|status] run AutoBand while solo", print_id = 16.5 },
+        ["solo"] = { f = AutoBand.cmd_solo, help = "[on|off|status] allow warband actions while solo", print_id = 16.5 },
         ["enabled"] = { f = AutoBand.cmd_warband_enabled, help = "[on|off] toggle WB automation", print_id = 16 },
         ["enable"]  = { f = AutoBand.cmd_warband_enable,  help = "enable WB automation", print_id = 16.1 },
         ["disable"] = { f = AutoBand.cmd_warband_disable, help = "disable WB automation", print_id = 16.2 },
@@ -650,8 +654,8 @@ local function register_commands()
 
         -- Kick / Auto-Kick
         ["kf"]          = { f = AutoBand.cmd_kick_toofar,            help = "kick all far players",                           print_id = 30 },
-        ["ak"]          = { f = AutoBand.cmd_flag_autokick,          help = "toggle autokick low-rank/excess roles",          print_id = 31 },
-        ["akl"]         = { f = AutoBand.cmd_flag_autokick_lowrnk,   help = "toggle autokick low-rank players",               print_id = 32 },
+        ["ak"]          = { f = AutoBand.cmd_flag_autokick,          help = "toggle role enforcement",          print_id = 31 },
+        ["akl"]         = { f = AutoBand.cmd_flag_autokick_lowrnk,   help = "toggle rank enforcement",               print_id = 32 },
         ["akf"]         = { f = AutoBand.cmd_flag_autokick_toofar,   help = "toggle autokick toofar",                         print_id = 33 },
         ["kicktimeout"] = { f = AutoBand.cmd_autokick_timeout,       help = "<mins> autokick toofar timeout",                 print_id = 34 },
 
@@ -686,7 +690,7 @@ local function register_commands()
         ["whk"]         = { f = AutoBand.cmd_toggle_autokick_we_wh,      help = "" },
         ["akz"]         = { f = AutoBand.cmd_flag_autokick_rvrzone,      help = "toggle autokick outside RvR/city zones",           print_id = 38 },
         ["akignore"]    = { f = AutoBand.cmd_toggle_autokick_ignorelist, help = "toggle autokick ignored players",                print_id = 39 },
-        ["backfill"]    = { f = AutoBand.cmd_toggle_backfill, help = "toggle backfill; rank-only keeps 2 slots open", print_id = 39.5 },
+        ["backfill"]    = { f = AutoBand.cmd_toggle_backfill, help = "toggle backfill to keep one spot open when needed", print_id = 39.5 },
         ["bfill"]       = { f = AutoBand.cmd_toggle_backfill, help = "" },
         ["bf"]          = { f = AutoBand.cmd_toggle_backfill, help = "" },
         ["an"]          = { f = AutoBand.cmd_flag_autonote,              help = "toggle autosearch in Region for roles",          print_id = 40 },
@@ -740,7 +744,8 @@ local function register_commands()
         ["adzone"] = { f = AutoBand.cmd_advert_zone, help = "[zoneId] show the current or given advertise zone suffix", print_id = 51.5 },
         ["az"] = { f = AutoBand.cmd_advert_zone, help = "" },
         -- Ranks
-        ["rank"] = { f = AutoBand.cmd_list_rank, help = "list players below required rank (CR/RR)", print_id = 60 },
+        ["rank"] = { f = AutoBand.cmd_list_rank, help = "list players outside rank requirements", print_id = 60 },
+        ["maxcr"] = { f = AutoBand.cmd_maxcr, help = "[on|off|status|1-39] use maximum CR for rank requirements", print_id = 60.5 },
         ["minrank"] = { f = AutoBand.cmd_rank, help = "<num> set tank+dps rank req (1-40 CR, 45-70 RR)", print_id = 61 },
         ["minranktank"] = { f = AutoBand.cmd_rank_tank, help = "<num> min tank rank req (1-40 CR, 45-70 RR)", print_id = 62 },
         ["minrankt"] = { f = AutoBand.cmd_rank_tank, help = "" },
@@ -749,7 +754,7 @@ local function register_commands()
         ["minrankh"] = { f = AutoBand.cmd_rank_healer, help = "" },
         ["minrankdps"] = { f = AutoBand.cmd_rank_dps, help = "<num> min dps rank req (1-40 CR, 45-70 RR)", print_id = 64 },
         ["minrankd"] = { f = AutoBand.cmd_rank_dps, help = "" },
-        ["rankkick"] = { f = AutoBand.cmd_kick_rank, help = "kick players below required rank", print_id = 65 },
+        ["rankkick"] = { f = AutoBand.cmd_kick_rank, help = "kick players outside rank requirements", print_id = 65 },
 
         -- Warband Organization
         ["org"] = { f = AutoBand.cmd_organize, help = "[template] [distance] - organize warband. 'distance' prioritizes near players", print_id = 70 },
@@ -859,6 +864,7 @@ function AutoBand.init()
     LayoutEditor.RegisterWindow("AutoBandMapIcon", L"AutoBand", L"AutoBand Button", false, false, true, nil)
     AutoBand.solo_paused = not AutoBand.runtime_enabled()
     AutoBand.apply_warband_enabled_state()
+    AutoBand.TryRegisterPrefixLinkHandler()
     if not AutoBand.solo_paused then AutoBand.start_runtime_hooks() end
     local slash = AutoBand.has_shortslash and " or /ab" or ""
     AB_util.print("AutoBand v" .. AB_const.VERSION .. " loaded. Type /autoband" .. slash .. " for instructions.")
@@ -1194,6 +1200,10 @@ function AutoBand.is_warband_enabled()
 end
 
 function AutoBand.require_warband_features_enabled(action_label)
+    if not AutoBand.actions_enabled() then
+        AB_util.print("Warband actions are paused while solo.")
+        return false
+    end
     if AutoBand.is_warband_enabled() then
         return true
     end
@@ -1225,7 +1235,9 @@ function AutoBand.set_warband_enabled(new_state, opts)
         AutoBand.apply_warband_enabled_state({ refresh_now = new_state })
     end
 
-    if changed and not opts.silent then
+    if new_state and AutoBand.solo_paused and not opts.silent then
+        AB_util.print("Warband features will resume when you join a party or warband.")
+    elseif changed and not opts.silent then
         if new_state then
             AB_util.print("AutoBand warband automation: enabled.")
         else
@@ -1263,13 +1275,13 @@ function AutoBand.set_allow_solo(enabled)
     AutoBand.saved.allow_solo = enabled == true
     AutoBand.sync_group_activity()
     if AutoBandWindow and AutoBandWindow.RefreshGlobalStrip then AutoBandWindow.RefreshGlobalStrip() end
-    AB_util.print("AutoBand while solo: " .. (enabled and "on" or "off") .. ".")
+    AB_util.print("Warband actions while solo: " .. (enabled and "on" or "off") .. ".")
 end
 
 function AutoBand.cmd_solo(args)
     local value = args and args[1]
     if value and tostring(value):lower() == "status" then
-        AB_util.print("AutoBand while solo: " .. (AutoBand.saved.allow_solo and "on" or "off") .. ".")
+        AB_util.print("Warband actions while solo: " .. (AutoBand.saved.allow_solo and "on" or "off") .. ".")
     elseif not value then
         AutoBand.set_allow_solo(not AutoBand.saved.allow_solo)
     else
@@ -1306,7 +1318,8 @@ function AutoBand.set_autokick_enabled(new_state, opts)
 end
 
 function AutoBand.set_autokick_low_rank_enabled(new_state, opts)
-    return set_toggle("autokick_low_rank_enabled", new_state, opts, "Auto kick players below rank req: ")
+    local label = AutoBand.saved.max_cr_enabled and "Auto kick outside CR range: " or "Auto kick players below rank req: "
+    return set_toggle("autokick_low_rank_enabled", new_state, opts, label)
 end
 
 function AutoBand.set_autokick_we_wh_enabled(new_state, opts)
@@ -1562,12 +1575,7 @@ end
 
 function AutoBand.capture_template_settings_snapshot()
     local saved = AutoBand.saved or {}
-    local min_rank_tank = template_int(saved.min_rank_tank or saved.min_rank, AB_const.MINIMUM_RANK_TANK, 0, AB_const.MAXIMUM_RANK)
-    local min_rank_healer = template_int(saved.min_rank_healer, AB_const.MINIMUM_RANK_HEALER, 0, AB_const.MAXIMUM_RANK)
-    local min_rank_dps = template_int(saved.min_rank_dps or saved.min_rank, AB_const.MINIMUM_RANK_DPS, 0, AB_const.MAXIMUM_RANK)
-    if type(AutoBand.get_saved_rank_requirements) == "function" then
-        min_rank_tank, min_rank_healer, min_rank_dps = AutoBand.get_saved_rank_requirements(saved)
-    end
+    local min_rank_tank, min_rank_healer, min_rank_dps = AutoBand.get_min_rank_requirements(saved)
     local min_rank_legacy = min_rank_tank
     if min_rank_dps > min_rank_legacy then
         min_rank_legacy = min_rank_dps
@@ -1579,6 +1587,8 @@ function AutoBand.capture_template_settings_snapshot()
         autokick_enabled = template_bool(saved.autokick_enabled),
         autokick_toofar_enabled = template_bool(saved.autokick_toofar_enabled),
         autokick_low_rank_enabled = template_bool(saved.autokick_low_rank_enabled),
+        max_cr_enabled = saved.max_cr_enabled == true,
+        max_cr = AutoBand.copy_max_cr(saved),
         autonote_enabled = template_bool(saved.autonote_enabled),
         autopartynote_enabled = template_bool(saved.autopartynote_enabled),
         notify_buffs_enabled = template_bool(saved.notify_buffs_enabled),
@@ -1766,10 +1776,8 @@ function AutoBand.apply_template_settings(template_data, opts)
         changed = true
     end
 
-    local saved_rank_tank, saved_rank_healer, saved_rank_dps = AB_const.MINIMUM_RANK_TANK, AB_const.MINIMUM_RANK_HEALER, AB_const.MINIMUM_RANK_DPS
-    if type(AutoBand.get_saved_rank_requirements) == "function" then
-        saved_rank_tank, saved_rank_healer, saved_rank_dps = AutoBand.get_saved_rank_requirements(saved)
-    end
+    local saved_rank_tank, saved_rank_healer, saved_rank_dps = AutoBand.get_min_rank_requirements(saved)
+    if AutoBand.restore_max_cr_settings(saved, settings) then changed = true end
 
     local min_rank_legacy = template_int(settings.min_rank, saved.min_rank or AB_const.MINIMUM_RANK, 0, AB_const.MAXIMUM_RANK)
     local min_rank_tank = template_int(settings.min_rank_tank, saved_rank_tank or min_rank_legacy, 0, AB_const.MAXIMUM_RANK)
@@ -1786,7 +1794,7 @@ function AutoBand.apply_template_settings(template_data, opts)
         min_rank_healer = AutoBand.normalize_rank_requirement_value(min_rank_healer, AB_const.MINIMUM_RANK_HEALER)
         min_rank_dps = AutoBand.normalize_rank_requirement_value(min_rank_dps, AB_const.MINIMUM_RANK_DPS)
     end
-    if min_rank_tank > 40 or min_rank_healer > 40 or min_rank_dps > 40 then
+    if not saved.max_cr_enabled and (min_rank_tank > 40 or min_rank_healer > 40 or min_rank_dps > 40) then
         local rr_allowed = false
         if type(AutoBand.can_use_realmrank_requirement) == "function" then
             rr_allowed = AutoBand.can_use_realmrank_requirement(true) == true
@@ -1805,19 +1813,8 @@ function AutoBand.apply_template_settings(template_data, opts)
         end
     end
     if saved.min_rank_tank ~= min_rank_tank or saved.min_rank_healer ~= min_rank_healer or saved.min_rank_dps ~= min_rank_dps then
-        command_queue.purge_autokick("autokick_low_rank_enabled")
-        if type(AutoBand.set_saved_rank_requirements) == "function" then
-            AutoBand.set_saved_rank_requirements(min_rank_tank, min_rank_healer, min_rank_dps, saved)
-        else
-            saved.min_rank_tank = min_rank_tank
-            saved.min_rank_healer = min_rank_healer
-            saved.min_rank_dps = min_rank_dps
-            if min_rank_tank > min_rank_dps then
-                saved.min_rank = min_rank_tank
-            else
-                saved.min_rank = min_rank_dps
-            end
-        end
+        if not saved.max_cr_enabled then AutoBand.cancel_rank_work() end
+        AutoBand.set_min_rank_requirements(min_rank_tank, min_rank_healer, min_rank_dps, saved)
         changed = true
     end
 
@@ -2492,8 +2489,20 @@ function AutoBand.clear_rank_requirement_grace()
     AutoBand.rank_requirement_grace_ticks_remaining = 0
 end
 
-function AutoBand.arm_rank_requirement_grace()
+function AutoBand.cancel_rank_work()
     command_queue.purge_autokick("autokick_low_rank_enabled")
+    command_queue.remove_if(function(entry)
+        return entry.rule == "manual_rank" or entry.source == "partynote" or entry.source == "leader_recruit"
+    end)
+    AutoBand.rankreq_pending_notice_state = {}
+    for key, notice in pairs(AutoBand.backfill_notice_state or {}) do
+        if notice.below_rank then AutoBand.backfill_notice_state[key] = nil end
+    end
+    mark_partynote_dirty()
+end
+
+function AutoBand.arm_rank_requirement_grace()
+    AutoBand.cancel_rank_work()
     local enabled = AutoBand.saved and AutoBand.saved.autokick_low_rank_enabled == true
     local ok, deadline, ticks = start_grace(enabled, AutoBand.clear_rank_requirement_grace)
     if ok then
@@ -3643,7 +3652,7 @@ function AutoBand.OnChatChannelNamesUpdated()
 end
 
 function AutoBand.RefreshWBLeaderTellEventSubscription()
-    local want_registered = AutoBand.is_wbleader_tell_alert_enabled()
+    local want_registered = not AutoBand.solo_paused and AutoBand.is_wbleader_tell_alert_enabled()
     if want_registered and AutoBand.wbleader_tell_event_registered ~= true then
         AutoBand.wbleader_tell_event_registered = ab_register_optional_event_handler(
             AB_WBLEADER_TELL_EVENT_HANDLER.event,
@@ -4038,8 +4047,13 @@ function AutoBand.actions_enabled()
     return not AutoBand.solo_paused and AutoBand.runtime_enabled()
 end
 
+-- OFF persists after joining. PAUSED clears when the player joins a group.
+function AutoBand.warband_status()
+    if not AutoBand.is_warband_enabled() then return "OFF" end
+    if not AutoBand.actions_enabled() then return "PAUSED" end
+end
+
 function AutoBand.start_runtime_hooks()
-    AutoBand.TryRegisterPrefixLinkHandler()
     AutoBand.RefreshWBLeaderTellEventSubscription()
     AutoBand.RefreshChatChannelEventSubscription()
 end
@@ -4082,7 +4096,7 @@ function AutoBand.sync_group_activity(event)
     end
     AutoBand.solo_paused = paused
     if paused then
-        AutoBand.current_purpose = nil
+        clear_warband_purpose()
         AutoBand.stop_runtime_hooks()
         if AutoBand.zonevote_reset_state then AutoBand.zonevote_reset_state() end
         if AutoBandWindow and AutoBandWindow.SuspendForSolo then AutoBandWindow.SuspendForSolo() end
@@ -4098,6 +4112,10 @@ function AutoBand.sync_group_activity(event)
     end
     if AutoBandWindowTools and AutoBandWindowTools.RefreshRecruitVisibility then
         AutoBandWindowTools.RefreshRecruitVisibility()
+    end
+    if AutoBandWindow and AutoBandWindow.showing and AutoBandWindow.showing() then
+        AutoBand.refresh_settings_actions()
+        AutoBand.refresh_recruitment_preview()
     end
     return not paused, in_wb
 end
@@ -5272,6 +5290,7 @@ function page_defaults.config(s, quiet)
         AutoBand.need_role_update = true
     end
     AutoBand.set_autokick_low_rank_enabled(AB_const.KICKLOWRNK, quiet)
+    AutoBand.restore_max_cr_settings(s, {})
     local tank, healer, dps = AutoBand.get_saved_rank_requirements(s)
     if tank ~= AB_const.MINIMUM_RANK_TANK or healer ~= AB_const.MINIMUM_RANK_HEALER or dps ~= AB_const.MINIMUM_RANK_DPS then
         AutoBand.set_saved_rank_requirements(AB_const.MINIMUM_RANK_TANK, AB_const.MINIMUM_RANK_HEALER, AB_const.MINIMUM_RANK_DPS, s)
@@ -5858,7 +5877,7 @@ function AutoBand.enqueue_kick(player_name, msg_reason, source, rule)
     if (msg_reason and not AutoBand.is_player_ignored(tostring(player_name))) then
         local prefix_raw_wspace = AutoBand.GetFormattedPrefixRaw(true)
         AutoBand.enqueue_command("/tell " .. tostring(player_name) ..
-            " " .. prefix_raw_wspace .. "You were removed from the warband since " .. msg_reason, nil, nil, source, rule, player_name)
+            " " .. prefix_raw_wspace .. msg_reason, nil, nil, source, rule, player_name)
     end
     if AutoBand.enqueue_command(command, nil, nil, source, rule, player_name) == false then return false end
     if msg_reason then
@@ -6177,8 +6196,8 @@ function AutoBand.parse_cmd(original_msg)
     local message = string.gsub(original_msg, "^%s+", ""):gsub("%s+$", "")
     local first_space = message:find(" ", 1, true)
     local key = (first_space and message:sub(1, first_space - 1) or message):lower()
-    if key ~= "solo" and not AutoBand.sync_group_activity() then
-        AB_util.print("AutoBand is paused. Use /ab solo on to resume.")
+    if key ~= "solo" and key ~= "show" and not AutoBand.sync_group_activity() then
+        AB_util.print("Paused while solo. Use /ab show for settings or /ab solo on to resume.")
         return
     end
     local cmd = AutoBand.cmd[key]
@@ -6370,7 +6389,9 @@ function AutoBand.cmd_show(_args)
     AB_util.print("Auto kick too far players timeout: " .. tostring(AutoBand.saved.autokick_period))
     AB_util.print("/ab org distance threshold: " .. AutoBand.saved.range_sort_distance_threshold .. " units.")
     local min_rank_tank, min_rank_healer, min_rank_dps = AutoBand.get_effective_saved_rank_requirements()
-    if min_rank_tank == min_rank_healer and min_rank_healer == min_rank_dps then
+    if AutoBand.saved.max_cr_enabled then
+        AB_util.print("Rank requirement: " .. AutoBand.build_rank_requirement_text(min_rank_tank, min_rank_healer, min_rank_dps))
+    elseif min_rank_tank == min_rank_healer and min_rank_healer == min_rank_dps then
         AB_util.print("Minimum rank requirement: " .. AutoBand.format_rank_requirement_value(min_rank_tank))
     else
         AB_util.print("Minimum rank requirement (tank): " .. AutoBand.format_rank_requirement_value(min_rank_tank))
@@ -6383,7 +6404,8 @@ function AutoBand.cmd_show(_args)
         AB_util.print("    -> Max Melee DPS: " .. tostring(AutoBand.saved.max_mdps))
         AB_util.print("    -> Max Ranged DPS: " .. tostring(AutoBand.saved.max_rdps))
     end
-    AB_util.print("Auto kick players below rank req: " .. tostring(AutoBand.saved.autokick_low_rank_enabled))
+    local rank_label = AutoBand.saved.max_cr_enabled and "Auto kick outside CR range: " or "Auto kick players below rank req: "
+    AB_util.print(rank_label .. tostring(AutoBand.saved.autokick_low_rank_enabled))
     AB_util.print("BackFill: " .. tostring(AutoBand.saved.backfill_enabled))
     AB_util.print("BackFill no heads-ups: " .. tostring(AutoBand.saved.backfill_no_headsups_enabled == true))
     AB_util.print(AB_const.GetAutoKickStealthersLabel("Auto kick") .. ": " .. tostring(AutoBand.saved.autokick_we_wh_enabled))
@@ -6554,6 +6576,7 @@ function AutoBand.cmd_toggle_autoform_search(args)
 end
 
 function AutoBand.cmd_form(_args)
+    if not AutoBand.actions_enabled() then return end
     if not AutoBand.is_warband_enabled() then
         AutoBand.set_warband_enabled(true)
     end
@@ -6632,10 +6655,10 @@ function AutoBand.cmd_kick_toofar(_args)
     local limit = AutoBand.get_current_toofar_distance()
     local guild, friends = get_toofar_social_priority_membership_sets(AutoBand.saved)
     local kicked, skipped = 0, 0
-    beyond_limit(wb, limit, function(player, distance)
+    beyond_limit(wb, limit, function(player)
         if player_is_exempt_from_toofar_kick(player.name, guild, friends, AutoBand.saved) then
             skipped = skipped + 1
-        elseif AutoBand.enqueue_kick(player.name, "not following leader (distance " .. distance .. " > " .. limit .. ")") then
+        elseif AutoBand.enqueue_kick(player.name, AB_const.DISTANCE_REMOVAL) then
             kicked = kicked + 1
         end
     end)
@@ -6760,7 +6783,8 @@ function AutoBand.cmd_kick_notinzone(_args)
         for _, zid in ipairs(safe_zone_ids) do
             table.insert(zone_names, tostring(zone_name_sanitized(zid)))
         end
-        local valid_zone_str = table.concat(zone_names, ", ")
+        local message = #zone_names == 1 and ("We're in " .. zone_names[1] .. ". Feel free to rejoin when you get here!")
+            or ("You can rejoin in any of these zones: " .. table.concat(zone_names, ", ") .. ".")
 
         local num_invalid_zones = AB_util.size_table(players_by_zid["other"])
         if (players_by_zid["other"] and num_invalid_zones > 0) then
@@ -6768,9 +6792,7 @@ function AutoBand.cmd_kick_notinzone(_args)
             for zid, other_zone in pairs(players_by_zid["other"]) do
                 if (zid ~= 0) then
                     for _, player in ipairs(other_zone) do
-                        AutoBand.enqueue_kick(player.name,
-                            "you are not in one of the required zones {" ..
-                            valid_zone_str .. "}")
+                        AutoBand.enqueue_kick(player.name, message)
                     end
                 end
             end
@@ -7454,6 +7476,7 @@ local function AutoBand_L_AddContextMenuItem(label_w, callback, disabled, menuId
     if type(menu) ~= "table" or type(menu.AddMenuItem) ~= "function" then
         return
     end
+    if disabled then callback = nil end
     menu.AddMenuItem(label_w, callback, disabled == true, true, menuId)
 end
 
@@ -7490,168 +7513,103 @@ local function AutoBand_L_GetSortedTemplateNames()
     return names
 end
 
-local function AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, use_distance)
-    if type(template_names) ~= "table" or #template_names == 0 then
-        return false
-    end
-    if not AutoBand_L_CanUseContextMenu() then
-        return false
-    end
-
-    local menu = EA_Window_ContextMenu
-    local menuId = AutoBand_L_GetMenuId("CONTEXT_MENU_2", 2)
-    local title = use_distance and L"AutoBand Organize (distance template)" or L"AutoBand Organize (template)"
-
-    menu.CreateContextMenu("AutoBand Organize", menuId, title)
-    menu.AddMenuDivider(menuId)
-
-    for i = 1, #template_names do
-        local template_name = template_names[i]
-        local label
-        if use_distance then
-            label = "/ab org " .. template_name .. " distance"
+local function template_action(name, distance)
+    return function()
+        if distance then
+            AutoBand.cmd_organize({ name, "distance" })
         else
-            label = "/ab org " .. template_name
+            AutoBand.cmd_organize({ name })
         end
-        AutoBand_L_AddContextMenuItem(towstring(label), function()
-            if use_distance then
-                AutoBand.cmd_organize({ template_name, "distance" })
-            else
-                AutoBand.cmd_organize({ template_name })
-            end
-        end, false, menuId)
+    end
+end
+
+local function add_template_choice(names, distance, enabled, menuId)
+    local suffix = distance and " (distance)" or ""
+    if #names == 1 then
+        local label = towstring("Organize with " .. names[1] .. suffix)
+        AutoBand_L_AddContextMenuItem(label, template_action(names[1], distance), not enabled, menuId)
+        return
     end
 
-    AutoBand_L_FinalizeContextMenu(menuId)
-    return true
+    local title = towstring("Organize with template" .. suffix)
+    local function open()
+        if not AutoBand_L_CanUseContextMenu() then return end
+        local menu = EA_Window_ContextMenu
+        local subId = AutoBand_L_GetMenuId("CONTEXT_MENU_2", 2)
+        menu.CreateContextMenu("AutoBand Organize", subId, title)
+        menu.AddMenuDivider(subId)
+        for _, name in ipairs(names) do
+            AutoBand_L_AddContextMenuItem(towstring(name), template_action(name, distance), false, subId)
+        end
+        AutoBand_L_FinalizeContextMenu(subId)
+    end
+    if not enabled or not AutoBand_L_AddContextMenuCascade(title, open, menuId) then
+        AutoBand_L_AddContextMenuItem(title, open, not enabled, menuId)
+    end
 end
 
 function AutoBand.HandleIconLeftClick()
-    if not AutoBand.actions_enabled() then return AutoBand.HandleIconRightClick() end
-    if AutoBand.saved and AutoBand.saved.left_click_organize == true then
+    if AutoBand.saved and AutoBand.saved.left_click_organize == true and AutoBand.actions_enabled() then
         AutoBand.cmd_organize({})
     else
         AutoBand.cmd_toggle_gui()
     end
 end
 
+local function icon_title(status)
+    return status and towstring("AutoBand " .. status) or L"AutoBand"
+end
+
 function AutoBand.ShowIconOrganizeMenu(options)
-    if not AutoBand_L_CanUseContextMenu() then
-        return false
-    end
+    if not AutoBand_L_CanUseContextMenu() then return false end
 
     local menu = EA_Window_ContextMenu
     local menuId = AutoBand_L_GetMenuId("CONTEXT_MENU_1", 1)
     local anchor = AutoBand_L_GetContextMenuAnchorWindow()
-    if not AutoBand.actions_enabled() then
-        menu.CreateContextMenu(anchor, menuId, L"AutoBand (paused)")
-        AutoBand_L_AddContextMenuItem(L"Stay active while solo", function() AutoBand.set_allow_solo(true) end, false, menuId)
-        AutoBand_L_FinalizeContextMenu(menuId)
-        return true
-    end
-    local template_names = AutoBand_L_GetSortedTemplateNames()
-    local include_template_variants = AutoBand.saved and AutoBand.saved.right_click_organize_include_templates == true
-    local warband_enabled = AutoBand.is_warband_enabled()
-    local include_open_window = true
-    if type(options) == "table" and options.include_open_window == false then
-        include_open_window = false
-    end
-
-    local can_organize = warband_enabled and (AutoBand.is_wb_leader() or AutoBand.is_assistant() or AutoBand.debugon)
-    local can_distance = warband_enabled and (AutoBand.is_wb_leader() or AutoBand.debugon)
-
-    menu.CreateContextMenu(anchor, menuId, L"AutoBand")
+    local status = AutoBand.warband_status()
+    menu.CreateContextMenu(anchor, menuId, icon_title(status))
     menu.AddMenuDivider(menuId)
 
-    -- Keep settings easy to reach when left-click is assigned to /ab org.
-    local open_first = include_open_window and AutoBand.saved and AutoBand.saved.left_click_organize == true
-    if open_first then
-        AutoBand_L_AddContextMenuItem(L"Open AutoBand Window", AutoBand_L_OpenMainWindow, false, menuId)
+    -- The header menu is already inside settings.
+    if type(options) ~= "table" or options.include_open_window ~= false then
+        AutoBand_L_AddContextMenuItem(L"Open settings", AutoBand_L_OpenMainWindow, false, menuId)
         menu.AddMenuDivider(menuId)
     end
+    -- Keep the same rows while inactive without querying the roster or channels.
+    local active = status == nil
+    local can_distance = active and (AutoBand.is_wb_leader() or AutoBand.debugon)
+    local can_organize = active and (can_distance or AutoBand.is_assistant())
+    AutoBand_L_AddContextMenuItem(L"Organize warband", function()
+        AutoBand.cmd_organize({})
+    end, not can_organize, menuId)
+    AutoBand_L_AddContextMenuItem(L"Organize by distance", function()
+        AutoBand.cmd_organize({ "distance" })
+    end, not can_distance, menuId)
 
-    local added_organize_items = false
-
-    if warband_enabled then
-        added_organize_items = true
-
-        AutoBand_L_AddContextMenuItem(L"/ab org", function()
-            AutoBand.cmd_organize({})
-        end, (not can_organize), menuId)
-
-        AutoBand_L_AddContextMenuItem(L"/ab org distance", function()
-            AutoBand.cmd_organize({ "distance" })
-        end, ((not can_organize) or (not can_distance)), menuId)
-
-        if include_template_variants and #template_names == 1 then
-            local only_template = template_names[1]
-            menu.AddMenuDivider(menuId)
-
-            AutoBand_L_AddContextMenuItem(towstring("/ab org " .. only_template), function()
-                AutoBand.cmd_organize({ only_template })
-            end, (not can_organize), menuId)
-
-            AutoBand_L_AddContextMenuItem(towstring("/ab org " .. only_template .. " distance"), function()
-                AutoBand.cmd_organize({ only_template, "distance" })
-            end, ((not can_organize) or (not can_distance)), menuId)
-        elseif include_template_variants and #template_names > 1 then
-            menu.AddMenuDivider(menuId)
-
-            local template_label = L"/ab org <template>"
-            local template_cascade_shown = false
-            if can_organize then
-                template_cascade_shown = AutoBand_L_AddContextMenuCascade(template_label, function()
-                    AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, false)
-                end, menuId)
-            end
-            if not template_cascade_shown then
-                AutoBand_L_AddContextMenuItem(template_label, function()
-                    AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, false)
-                end, (not can_organize), menuId)
-            end
-
-            local template_dist_label = L"/ab org <template> distance"
-            local template_dist_cascade_shown = false
-            if can_organize and can_distance then
-                template_dist_cascade_shown = AutoBand_L_AddContextMenuCascade(template_dist_label, function()
-                    AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, true)
-                end, menuId)
-            end
-            if not template_dist_cascade_shown then
-                AutoBand_L_AddContextMenuItem(template_dist_label, function()
-                    AutoBand_L_ShowTemplateOrganizeSubmenu(template_names, true)
-                end, ((not can_organize) or (not can_distance)), menuId)
-            end
+    if AutoBand.saved and AutoBand.saved.right_click_organize_include_templates then
+        local names = AutoBand_L_GetSortedTemplateNames()
+        if #names > 0 then
+            add_template_choice(names, false, can_organize, menuId)
+            add_template_choice(names, true, can_distance, menuId)
         end
     end
+    menu.AddMenuDivider(menuId)
 
-    if added_organize_items then
-        menu.AddMenuDivider(menuId)
+    -- The handler rechecks permissions and channels when the player clicks.
+    local tools = AutoBandWindowTools
+    local search
+    if active and tools and type(tools.CanManualSearch) == "function" and tools.CanManualSearch() then
+        search = tools.OnSearchRoleButton
     end
-    if warband_enabled then
-        AutoBand_L_AddContextMenuItem(L"Disable WB features", function()
-            AutoBand.set_warband_enabled(false)
-        end, false, menuId)
-    else
-        AutoBand_L_AddContextMenuItem(L"Enable WB features", function()
-            AutoBand.set_warband_enabled(true)
-        end, false, menuId)
-    end
-    if include_open_window and not open_first then
-        AutoBand_L_AddContextMenuItem(L"Open AutoBand Window", AutoBand_L_OpenMainWindow, false, menuId)
-    end
+    AutoBand_L_AddContextMenuItem(L"Recruit now", search, search == nil, menuId)
+    menu.AddMenuDivider(menuId)
 
+    local warband_enabled = status ~= "OFF"
+    local toggle = warband_enabled and L"Disable warband features" or L"Enable warband features"
+    AutoBand_L_AddContextMenuItem(toggle, function() AutoBand.set_warband_enabled(not warband_enabled) end, false, menuId)
     local pause = AutoBand.saved.allow_solo ~= false
     AutoBand_L_AddContextMenuItem(pause and L"Pause while solo" or L"Stay active while solo",
         function() AutoBand.set_allow_solo(not pause) end, false, menuId)
-
-    -- Tools can be hidden and its button state stale. The click handler checks again.
-    local tools = AutoBandWindowTools
-    local search
-    if tools and type(tools.CanManualSearch) == "function" and tools.CanManualSearch() then
-        search = tools.OnSearchRoleButton
-    end
-    AutoBand_L_AddContextMenuItem(L"Manual Search", search, search == nil, menuId)
 
     AutoBand_L_FinalizeContextMenu(menuId)
     return true
@@ -7660,9 +7618,7 @@ end
 function AutoBand.HandleIconRightClick(options)
     PlaySound(GameData.Sound.BUTTON_CLICK)
     if not AutoBand.ShowIconOrganizeMenu(options) then
-        if not AutoBand.actions_enabled() then
-            AB_util.print("AutoBand is paused. Use /ab solo on to resume.")
-        elseif AutoBand.saved and AutoBand.saved.left_click_organize == true then
+        if not AutoBand.actions_enabled() or (AutoBand.saved and AutoBand.saved.left_click_organize == true) then
             AutoBand_L_OpenMainWindow()
         elseif not AutoBand.is_warband_enabled() then
             AB_util.print("Icon menu unavailable. Use /ab enable to re-enable warband features.")
@@ -7704,17 +7660,17 @@ function AutoBand.OnIconMouseOver()
     local anchor = { Point="topleft", RelativeTo=SystemData.ActiveWindow.name, RelativePoint="bottomleft", XOffset=5, YOffset=-10 }
     Tooltips.CreateTextOnlyTooltip(SystemData.ActiveWindow.name)
 
-    local warband_enabled = AutoBand.is_warband_enabled()
-    local tooltipText = warband_enabled and L"AutoBand" or L"AutoBand - WB OFF\nWarband features disabled"
-    if not AutoBand.actions_enabled() then
-        tooltipText = L"AutoBand: Paused. Click for solo options."
-    elseif AutoBand.saved and AutoBand.saved.left_click_organize == true then
-        tooltipText = tooltipText .. L"\nLClick: Organize WB (/ab org)\nRClick: Menu and settings"
+    local status = AutoBand.warband_status()
+    local tooltipText = icon_title(status)
+    if status == "OFF" then
+        tooltipText = tooltipText .. L"\nWarband features are off."
+    elseif status == "PAUSED" then
+        tooltipText = tooltipText .. L"\nResumes when you join a party or warband."
+    end
+    if AutoBand.saved and AutoBand.saved.left_click_organize and AutoBand.actions_enabled() then
+        tooltipText = tooltipText .. L"\nLClick: Organize warband (/ab org)\nRClick: Menu and settings"
     else
-        tooltipText = tooltipText .. L"\nLClick: Open AutoBand Window\nRClick: AutoBand Menu"
-        if warband_enabled then
-            tooltipText = tooltipText .. L"\nOrganize shortcuts: enabled"
-        end
+        tooltipText = tooltipText .. L"\nLClick: Open settings\nRClick: AutoBand Menu"
     end
 
     -- Set, finalize, and anchor the tooltip
@@ -7816,14 +7772,13 @@ function AutoBand.auto_kick_toofar()
                         local name = tostring(player.name)
                         if not AutoBand.is_player_ignored(name) then
                             AutoBand.enqueue_command("/tell " .. name .. " " .. prefix_raw_wspace ..
-                                "You are too far from leader (current max: " .. current_toofar_distance ..
-                                " units), you will be removed in " .. (AutoBand.saved.autokick_period * 60 - 30) ..
-                                " sec! Follow the leader PLEASE!", nil, nil, "autokick", "autokick_toofar_enabled", player.name)
+                                "Heads up! You're over " .. current_toofar_distance ..
+                                " units from the WB leader. Get closer within " .. (AutoBand.saved.autokick_period * 60 - 30) ..
+                                " seconds to keep your spot.", nil, nil, "autokick", "autokick_toofar_enabled", player.name)
                         end
                     end
                     if (toofar[player.name] > (AutoBand.saved.autokick_period * 12)) then -- Kick condition
-                        AutoBand.enqueue_kick(player.name,
-                            "you were too far (>" .. current_toofar_distance .. " units) from warband leader for a long time", "autokick", "autokick_toofar_enabled")
+                        AutoBand.enqueue_kick(player.name, AB_const.DISTANCE_REMOVAL, "autokick", "autokick_toofar_enabled")
                     end
                 else
                     toofar[player.name] = nil -- Player is back in range
@@ -8067,30 +8022,35 @@ local function enqueue_backfill_notice(player_name, msg_text, mode, career_rule)
         nil, nil, "autokick", career_rule or command_queue.backfill_rules[mode], player_name, mode)
 end
 
-local function build_promote_source_text(promote_guild, promote_friend)
-    if promote_guild and promote_friend then
-        return "guild member or friend"
-    elseif promote_guild then
-        return "guild member"
-    elseif promote_friend then
-        return "friend"
+local function priority_message(guild, friend, warning)
+    if warning then
+        local group = guild and (friend and "Guildies and friends" or "Guildies") or "Friends"
+        return "Heads up! " .. group .. " have priority and may need your spot."
     end
-    return "priority member"
+    local member = guild and (friend and "a guildie or friend" or "a guildie") or "a friend"
+    return "We're making room for " .. member .. ". Thanks for joining!"
+end
+
+local function career_replacement(careers, role)
+    local name = AB_careers.next_career(careers, role)
+    return "We need your spot for " .. pick_article_for_title(name) .. " " .. name .. ". Thanks for joining!"
+end
+
+local function role_plural(label)
+    if label == "tank" or label == "healer" then return label .. "s" end
+    return label
 end
 
 local function build_risk_warning_message(risk)
-    if risk and risk.career and not risk.below_rank then
-        return "Heads up: this spot is reserved for " .. risk.career .. ". You may be removed as the warband fills."
+    if risk.mode == "promote" then
+        return priority_message(risk.promote_guild, risk.promote_friend, true)
     end
-    if risk and risk.mode == "promote" then
-        local role_label = tostring((risk and risk.role_label) or "role")
-        local source_text = build_promote_source_text(risk and risk.promote_guild == true, risk and risk.promote_friend == true)
-        return "Heads up: your current " .. role_label .. " spot may need to open if a matching " .. source_text .. " joins."
+    if risk.below_rank then return AutoBand.realmrank_build_backfill_warning_message(risk) end
+    if risk.career then
+        return "Heads up! This spot is reserved for " .. pick_article_for_title(risk.career) .. " " ..
+            risk.career .. ". You may be replaced as we fill up."
     end
-    if type(AutoBand.realmrank_build_backfill_warning_message) == "function" then
-        return AutoBand.realmrank_build_backfill_warning_message(risk)
-    end
-    return "Heads up: you may be removed later if matching players join."
+    return "Heads up! We're heavy on " .. role_plural(risk.role_label) .. ". You may be replaced if we need the spot."
 end
 
 local function build_risk_safe_message(prev_state, current_state)
@@ -8158,7 +8118,6 @@ local function sync_backfill_notice_state(live_members_by_key, at_risk_by_key, p
                         promote_guild = risk.promote_guild == true,
                         promote_friend = risk.promote_friend == true,
                         below_rank = risk.below_rank == true,
-                        queued_below_rank = risk.queued_below_rank == true,
                         required_rank = risk.required_rank,
                         required_metric = risk.required_metric,
                         rank_unknown = risk.rank_unknown == true
@@ -8235,7 +8194,7 @@ function AutoBand.should_show_backfill_marker(wb, settings)
         return false
     end
     local tank_rank, healer_rank, dps_rank = AutoBand.get_saved_rank_requirements(saved)
-    if tank_rank == T2_FLOOR and healer_rank == T2_FLOOR and dps_rank == T2_FLOOR then
+    if not saved.max_cr_enabled and tank_rank == T2_FLOOR and healer_rank == T2_FLOOR and dps_rank == T2_FLOOR then
         local leader_rank = AutoBand.get_wb_leader_career_rank(wb)
         if leader_rank ~= nil and leader_rank >= T2_FLOOR then
             return false
@@ -8451,7 +8410,7 @@ local function build_wb_roster_need_summary(wb, saved, career_mode, preview_fiel
     local social_context = nil
     local tank_rank, healer_rank, dps_rank
     if rank_check_enabled then
-        social_context = build_rank_social_priority_context(saved)
+        if not sample then social_context = build_rank_social_priority_context(saved) end
         tank_rank, healer_rank, dps_rank = AutoBand.get_effective_saved_rank_requirements()
     end
 
@@ -8714,13 +8673,10 @@ function AutoBand.get_backfill_route_members(wb_obj)
     end)
 
     local route_members = {}
+    local players_to_trim = wb_player_count - BACKFILL_TARGET
+    if players_to_trim <= 0 then return route_members, mode end
 
     if mode == "rank-only" then
-        local players_to_trim = wb_player_count - 22
-        if players_to_trim <= 0 then
-            return route_members, mode
-        end
-
         sort_backfill_candidates(rank_only_candidates, false)
         for i = 1, players_to_trim do
             local candidate = rank_only_candidates[i]
@@ -8775,24 +8731,6 @@ function AutoBand.get_backfill_route_members(wb_obj)
                 current_count = dpss,
                 qualified_count = qualified_dpss
             }
-        end
-
-        local capacity_total = (tonumber(saved.max_tanks) or 0) + (tonumber(saved.max_healers) or 0) + (tonumber(saved.max_dps) or 0)
-        local missing_role_type_count = 0
-        for _, state in ipairs(role_states) do
-            local need = compute_role_backfill_need_count(state.current_count, state.qualified_count, state.max_allowed, rank_mode_active)
-            if need > 0 or state.career_missing then
-                missing_role_type_count = missing_role_type_count + 1
-            end
-        end
-        if missing_role_type_count > ROLE_CAP_BACKFILL_MAX_OPEN_SLOTS then
-            missing_role_type_count = ROLE_CAP_BACKFILL_MAX_OPEN_SLOTS
-        end
-
-        local target_player_count = capacity_total - missing_role_type_count
-        local players_to_trim = wb_player_count - target_player_count
-        if players_to_trim <= 0 then
-            return route_members, mode
         end
 
         local selected_lookup = {}
@@ -8899,7 +8837,6 @@ function AutoBand.auto_kick()
   local rank_backfill_enabled = backfill_enabled and ak_low_enforcement_enabled
   local rank_only_backfill_enabled = rank_backfill_enabled and not ak_enabled
   local role_cap_backfill_enabled = ak_enabled
-  local rank_only_keep_open_slots = 2
   local restrict_race_enabled = AutoBand.saved.restrict_same_race
   local guild_priority_mode = AutoBand.get_saved_social_priority_mode("guild")
   local friend_priority_mode = AutoBand.get_saved_social_priority_mode("friend")
@@ -9152,21 +9089,19 @@ function AutoBand.auto_kick()
         if player_race and player_race ~= leader_race then
           local race_title = AB_const.GetRaceThemeTitle(leader_race)
           local article = pick_article_for_title(race_title)
-          mark_pending_kick(player_name, "this is " .. article .. " " .. race_title .. " only warband.", "restrict_same_race")
+          mark_pending_kick(player_name, "Sorry, this is " .. article .. " " .. race_title .. "-only WB.", "restrict_same_race")
         end
       end
 
 	      local required_rank = nil
 	      local required_metric = nil
-	      local rank_state = nil
 	      local is_below_required_rank = false
 	      local rank_is_unknown = false
-      local backfill_floor_rank = nil
       local below_backfill_floor_rank = false
 	      if ak_low_enforcement_enabled then
 	        required_rank = AutoBand.get_effective_saved_rank_requirement_for_role(player.role, tank_rank, healer_rank, dps_rank)
 	        required_rank = AutoBand.normalize_rank_requirement_value(required_rank, 0)
-	        rank_state = AutoBand.get_rank_requirement_status_for_player(player, required_rank, { treat_unknown_rr_as_below = rank_backfill_enabled })
+	        local rank_state = AutoBand.get_rank_requirement_status_for_player(player, required_rank, { treat_unknown_rr_as_below = rank_backfill_enabled })
 	        required_metric = rank_state.required_metric
 	        is_below_required_rank = rank_state.below_required == true
 	        rank_is_unknown = rank_state.rr_unknown == true
@@ -9175,7 +9110,7 @@ function AutoBand.auto_kick()
 	            rank_is_unknown = false
 	          end
           if rank_backfill_enabled and is_below_required_rank then
-            backfill_floor_rank = get_backfill_floor_rank(required_rank)
+            local backfill_floor_rank = get_backfill_floor_rank(required_rank)
             if backfill_floor_rank ~= nil and get_player_career_rank(player) < backfill_floor_rank then
               below_backfill_floor_rank = true
             end
@@ -9194,35 +9129,23 @@ function AutoBand.auto_kick()
 	        }
 	      end
 
-      -- Low Rank Check (Run if autokick_low_rank_enabled)
-      -- Check if not already marked for kick
-	      if ak_low_enforcement_enabled and not pending_kicks[player_name] then
-	        if rank_is_unknown and required_metric == "RR" and not rank_backfill_enabled then
-	          AutoBand.realmrank_maybe_send_pending_notice(player_name, required_rank, pending_rr_notice_state, self_key, enqueue_backfill_notice)
-	        elseif is_below_required_rank then
-          if rank_backfill_enabled and below_backfill_floor_rank then
-            mark_pending_kick(player_name, "this is a T2+ warband. Please come back when you are " .. tostring(backfill_floor_rank) .. "+.", "autokick_low_rank_enabled")
-	          -- With backfill enabled, low-rank trims above the T2 floor are handled in the surplus pass.
-	          elseif not rank_backfill_enabled then
-	            local current_rank
-	            if rank_state and rank_state.rank_value ~= nil then
-	              current_rank = rank_state.rank_value
-	            else
-	              current_rank = get_player_career_rank(player)
-	            end
-	            local metric = required_metric or "CR"
-		            mark_pending_kick(player_name, "you are below required " .. metric .. " (" .. metric .. " " .. tostring(current_rank) .. " < " .. tostring(required_rank) .. ").", "autokick_low_rank_enabled")
-		          end
-		        end
-		      end
+      -- Backfill defers rank removals above the CR16 floor until space is needed.
+      if ak_low_enforcement_enabled and not pending_kicks[player_name] then
+        if rank_is_unknown and required_metric == "RR" and not rank_backfill_enabled then
+          AutoBand.realmrank_maybe_send_pending_notice(player_name, required_rank, pending_rr_notice_state, self_key, enqueue_backfill_notice)
+        elseif is_below_required_rank and (not rank_backfill_enabled or below_backfill_floor_rank) then
+          mark_pending_kick(player_name, AutoBand.rank_kick_reason(required_rank, player.level), "autokick_low_rank_enabled")
+        end
+      end
 
       if pending_kicks[player_name] then return end
       local career = player.careerLine
       if ak_wewh_enabled and (career == GameData.CareerLine.WITCH_ELF or career == GameData.CareerLine.WITCH_HUNTER) then
-        mark_pending_kick(player_name, "autokick of stealthers is enabled.", "autokick_we_wh_enabled")
+        local name = career == GameData.CareerLine.WITCH_ELF and AB_const.CAREER_NAME_WE or AB_const.CAREER_NAME_WH
+        mark_pending_kick(player_name, "Sorry, we're running without " .. name .. ".", "autokick_we_wh_enabled")
       elseif ak_zone_enabled and player.zoneNum and player.zoneNum ~= 0 and not AutoBand.is_allowed_rvr_or_city_zone(player.zoneNum) then
         local zone = AB_util.get_zone_name_sanitized(player.zoneNum)
-        mark_pending_kick(player_name, "you appear to be in a scenario or another unsupported zone (Your zone: " .. zone .. ").", "autokick_rvrzone_enabled")
+        mark_pending_kick(player_name, "You're in " .. zone .. ". Feel free to rejoin in an RvR zone or city.", "autokick_rvrzone_enabled")
       elseif ak_ignore_enabled and ignore_set and player_name_key and ignore_set[player_name_key] then
         mark_pending_kick(player_name, "you are on my ignore list.", "autokick_ignorelist_enabled")
       end
@@ -9270,58 +9193,25 @@ function AutoBand.auto_kick()
 
     if backfill_enabled then
       local join_roles = {}
-      local missing = 0
       for _, state in ipairs(role_states) do
         local role = state.role_name_singular
         local need = compute_role_backfill_need_count(state.current_count, state.qualified_count,
             state.max_allowed, backfill_rank_enabled)
         if careers then state.career_missing = careers.missing[role] end
-        if need > 0 or state.career_missing then missing = missing + 1 end
         if need > 0 then
-          local label = role_to_backfill_message_label(role)
-          local regular = role == "tank" or role == "healer"
-          join_roles[#join_roles + 1] = label .. (regular and "s" or " players")
+          join_roles[#join_roles + 1] = role_plural(role_to_backfill_message_label(role))
         end
       end
-      local backfill_needed_join_roles_text = #join_roles > 0 and join_list_with_conjunction(join_roles, "or") or nil
-	      local function build_backfill_kick_reason(candidate, role_name_singular, blocking_required_slot)
-	        local role_and_rank_backfill_enabled = backfill_rank_enabled and role_cap_backfill_enabled
-	        local candidate_rank_text = nil
-	        local candidate_required_metric = candidate.required_metric
-	        local candidate_should_include_rank_text = false
-	        if role_and_rank_backfill_enabled then
-              local candidate_required_rank
-              candidate_required_rank, candidate_required_metric = candidate_requirement(candidate, role_name_singular)
-	          candidate_rank_text = AutoBand.format_rank_requirement_value(candidate_required_rank)
-	          candidate_should_include_rank_text = (candidate.below_rank == true)
-	        end
-
-		        if blocking_required_slot and candidate_should_include_rank_text and candidate_rank_text then
-		          if candidate.rank_unknown and candidate_required_metric == "RR" then
-		            return candidate_rank_text .. " is required. Please try again soon."
-		          end
-		          return candidate_rank_text .. " is required. Please try again later."
-		        end
-	        if backfill_needed_join_roles_text and candidate_should_include_rank_text and candidate_rank_text then
-	          return "we need to make room for " .. backfill_needed_join_roles_text .. ". " .. candidate_rank_text .. " is required. Please try again later."
-	        end
-	        if backfill_needed_join_roles_text then
-	          return "we need to make room for " .. backfill_needed_join_roles_text .. ". Please try again later."
-	        end
-	        if candidate_should_include_rank_text and candidate_rank_text then
-	          if candidate.rank_unknown and candidate_required_metric == "RR" then
-	            return candidate_rank_text .. " is required. Please try again soon."
-	          end
-	          return candidate_rank_text .. " is required. Please try again later."
-	        end
-
-	        return "we are rebalancing roles. Please try again later."
-	      end
-      local capacity_total = AutoBand.saved.max_tanks + AutoBand.saved.max_healers + AutoBand.saved.max_dps
-      local missing_role_type_count = math.min(missing, ROLE_CAP_BACKFILL_MAX_OPEN_SLOTS)
-	      local target_player_count = capacity_total - missing_role_type_count
-	      local active_player_count = wb_player_count - pending_kick_count
-	      local players_to_kick_count = active_player_count - target_player_count
+      local function build_backfill_kick_reason(candidate, state)
+        if candidate.below_rank then return AutoBand.rank_replacement_reason(candidate) end
+        if state.career_missing then return career_replacement(careers, state.role_name_singular) end
+        if #join_roles > 0 then
+          return "We need to make room for " .. join_list_with_conjunction(join_roles, "and") .. ". Thanks for joining!"
+        end
+        return "We're full on " .. role_plural(role_to_backfill_message_label(state.role_name_singular)) .. ". Thanks for joining!"
+      end
+      local active_player_count = wb_player_count - pending_kick_count
+      local players_to_kick_count = active_player_count - BACKFILL_TARGET
 	      local reserve_kicked = 0
 
 	      if backfill_rank_enabled then
@@ -9341,7 +9231,6 @@ function AutoBand.auto_kick()
                 mode = "role+rank",
                 role_label = role_label,
                 below_rank = true,
-                queued_below_rank = true,
                 required_rank = queued_required_rank,
                 required_metric = queued_required_metric,
                 rank_unknown = candidate.rank_unknown == true,
@@ -9373,14 +9262,11 @@ function AutoBand.auto_kick()
 	          break
 	        end
 
-	        local kick_reason = build_backfill_kick_reason(candidate, selected_state.role_name_singular, blocked_required_slot)
-	        local rules = backfill_rank_enabled and command_queue.backfill_rules["role+rank"] or command_queue.backfill_rules.role
-            if careers then
-                rules = backfill_rank_enabled and AB_careers.rank_backfill_rule or AB_careers.backfill_rule
-                if selected_state.career_missing and not candidate.below_rank then
-                    kick_reason = AB_careers.reason(careers, selected_state.role_name_singular)
-                end
-            end
+        local kick_reason = build_backfill_kick_reason(candidate, selected_state)
+        local rules = backfill_rank_enabled and command_queue.backfill_rules["role+rank"] or command_queue.backfill_rules.role
+        if careers then
+            rules = backfill_rank_enabled and AB_careers.rank_backfill_rule or AB_careers.backfill_rule
+        end
 	        if not mark_pending_kick(candidate.name, kick_reason, rules) then
 	          break
 	        end
@@ -9389,15 +9275,7 @@ function AutoBand.auto_kick()
 	        reserve_kicked = reserve_kicked + 1
 	      end
 
-      local active_player_count_after = active_player_count - reserve_kicked
-      if active_player_count_after < 0 then
-        active_player_count_after = 0
-      end
-      local slots_until_trim = target_player_count - active_player_count_after
-      if slots_until_trim < 0 then
-        slots_until_trim = 0
-      end
-      if slots_until_trim <= ROLE_CAP_BACKFILL_MAX_OPEN_SLOTS then
+      if active_player_count - reserve_kicked >= BACKFILL_WARN_AT then
         local preview_states = {}
         for _, state in ipairs(role_states) do
           preview_states[#preview_states + 1] = {
@@ -9459,7 +9337,7 @@ function AutoBand.auto_kick()
         dps_t_old = {}
       end
     else
-      local function mark_excess_roles(role_table, old_role_table, max_allowed, role_name_plural, role_name_singular, current_count)
+      local function mark_excess_roles(role_table, old_role_table, max_allowed, role_name_singular, current_count)
         local kicked_count = 0
         local role_key = careers and string.lower(role_name_singular)
         local use_careers = careers and careers.requested[role_key]
@@ -9514,8 +9392,7 @@ function AutoBand.auto_kick()
             end
 
             if promote_kicks_to_apply > 0 then
-              local source_text = build_promote_source_text(promote_sources_guild, promote_sources_friend)
-	              local kick_reason = "we needed to free this " .. tostring(role_name_singular) .. " slot for a matching " .. source_text .. ". Please try again later."
+              local kick_reason = priority_message(promote_sources_guild, promote_sources_friend, false)
 	              for i = 1, promote_kicks_to_apply do
 	                local candidate = off_candidates[i]
 	                local kick_target = candidate and candidate.name
@@ -9532,14 +9409,10 @@ function AutoBand.auto_kick()
           -- A requested career can replace a filler already in the roster.
           -- Ordinary hard caps consider only newcomers.
           local candidates = {}
-          local highest_social_rank = 0
           for key, candidate_social_mode in pairs(role_table or {}) do
             if key ~= leader_name and not pending_kicks[key] and not (careers and careers.reserved[key]) then
               if use_careers or not was_in_old_role(key) then
                 local social_rank = get_social_priority_mode_trim_rank(candidate_social_mode)
-                if social_rank > highest_social_rank then
-                  highest_social_rank = social_rank
-                end
                 table.insert(candidates, {
                   name = key,
                   social_mode = normalize_social_priority_mode(candidate_social_mode, AB_const.SOCIAL_PRIORITY_MODE_OFF),
@@ -9561,14 +9434,8 @@ function AutoBand.auto_kick()
 
               local kick_target = candidate.name
 	              if not pending_kicks[kick_target] then
-	                local kick_reason = "there are too many " .. role_name_plural .. " in it right now."
-	                if highest_social_rank > get_candidate_social_mode_rank(candidate) then
-	                  kick_reason = kick_reason .. " (social priority)."
-	                end
-
-                    if use_careers and careers.missing[role_key] then
-                        kick_reason = AB_careers.reason(careers, role_key)
-                    end
+                    local kick_reason = use_careers and careers.missing[role_key] and career_replacement(careers, role_key)
+                        or ("We're full on " .. role_plural(role_name_singular) .. ". Thanks for joining!")
 	                if mark_pending_kick(kick_target, kick_reason, rule) then
 	                  kicked_count = kicked_count + 1
 	                  players_to_kick_count = players_to_kick_count - 1
@@ -9612,17 +9479,17 @@ function AutoBand.auto_kick()
         return new_old_table
       end
 
-      local function trim(state, old, plural, singular)
-        return mark_excess_roles(state.members, old, state.max_allowed, plural, singular, state.current_count)
+      local function trim(state, old, singular)
+        return mark_excess_roles(state.members, old, state.max_allowed, singular, state.current_count)
       end
-      tanks_t_old = trim(by_role.tank, tanks_t_old, "tanks", "tank")
-      healers_t_old = trim(by_role.healer, healers_t_old, "healers", "healer")
+      tanks_t_old = trim(by_role.tank, tanks_t_old, "tank")
+      healers_t_old = trim(by_role.healer, healers_t_old, "healer")
       if by_role.dps then
-        dps_t_old = trim(by_role.dps, dps_t_old, "dps", "DPS")
+        dps_t_old = trim(by_role.dps, dps_t_old, "DPS")
         mdps_t_old, rdps_t_old = {}, {}
       else
-        mdps_t_old = trim(by_role.mdps, mdps_t_old, "melee dps", "mDPS")
-        rdps_t_old = trim(by_role.rdps, rdps_t_old, "ranged dps", "rDPS")
+        mdps_t_old = trim(by_role.mdps, mdps_t_old, "mDPS")
+        rdps_t_old = trim(by_role.rdps, rdps_t_old, "rDPS")
         dps_t_old = {}
       end
     end
@@ -9633,8 +9500,7 @@ function AutoBand.auto_kick()
 
   if rank_only_backfill_enabled then
 	    local active_player_count_rank_only = wb_player_count - pending_kick_count
-	    local rank_only_target_count = 24 - rank_only_keep_open_slots
-	    local players_to_kick_count = active_player_count_rank_only - rank_only_target_count
+    local players_to_kick_count = active_player_count_rank_only - BACKFILL_TARGET
 	    local rank_only_kicked_count = 0
     if players_to_kick_count > 0 then
       ensure_rank_only_backfill_sorted()
@@ -9647,15 +9513,7 @@ function AutoBand.auto_kick()
 
 	        local kick_target = candidate.name
 	        if not pending_kicks[kick_target] then
-          local candidate_required_rank, candidate_required_metric = candidate_requirement(candidate, "dps")
-	          local candidate_rank_text = AutoBand.format_rank_requirement_value(candidate_required_rank)
-	          local kick_reason
-		          if candidate.rank_unknown and candidate_required_metric == "RR" then
-		            kick_reason = "we need to keep " .. tostring(rank_only_keep_open_slots) .. " slots open. " .. candidate_rank_text .. " is required and your RR is still unconfirmed. Please try again soon."
-		          else
-		            kick_reason = "we need to keep " .. tostring(rank_only_keep_open_slots) .. " slots open. " .. candidate_rank_text .. " is required. Please try again later."
-		          end
-
+              local kick_reason = AutoBand.rank_replacement_reason(candidate)
 		          if mark_pending_kick(kick_target, kick_reason, command_queue.backfill_rules["rank-only"]) then
 		            kicked_count = kicked_count + 1
 		          end
@@ -9664,15 +9522,7 @@ function AutoBand.auto_kick()
       rank_only_kicked_count = kicked_count
     end
 
-    local active_player_count_rank_only_after = active_player_count_rank_only - rank_only_kicked_count
-    if active_player_count_rank_only_after < 0 then
-      active_player_count_rank_only_after = 0
-    end
-    local rank_only_slots_until_trim = rank_only_target_count - active_player_count_rank_only_after
-    if rank_only_slots_until_trim < 0 then
-      rank_only_slots_until_trim = 0
-    end
-    if rank_only_slots_until_trim <= 2 and #rank_only_backfill_candidates > 0 then
+    if active_player_count_rank_only - rank_only_kicked_count >= BACKFILL_WARN_AT and #rank_only_backfill_candidates > 0 then
       ensure_rank_only_backfill_sorted()
       local preview_order = 0
       for _, candidate in ipairs(rank_only_backfill_candidates) do
@@ -10629,7 +10479,7 @@ function AutoBand.cmd_end(_args)
     local wb_obj = AutoBand.get_wb()
     wb_obj:foreach_player(
         function(_gid, player)
-            AutoBand.enqueue_kick(player.name, "it ended, see you next time!")
+            AutoBand.enqueue_kick(player.name, "WB disbanded. Thanks for joining!")
         end
     )
     AutoBand.queue_group_leave_broadcast("disband")
@@ -12101,7 +11951,6 @@ function AutoBand.OnHyperLinkLButtonUp(linkData, flags, x, y)
         pcall(original, linkData, flags, x, y)
     end
 
-    if not AutoBand.actions_enabled() then return end
     local raw_data = normalize_link_data(linkData)
     if raw_data == PREFIX_LINK_DATA_OPEN_GUI then
         if AutoBandWindow and type(AutoBandWindow.Show) == "function" then
@@ -12110,6 +11959,7 @@ function AutoBand.OnHyperLinkLButtonUp(linkData, flags, x, y)
         return
     end
 
+    if not AutoBand.actions_enabled() then return end
     local killboard_url = resolve_killboard_url_from_link_data(raw_data)
     if killboard_url ~= nil then
         open_external_url_or_copy(killboard_url)
@@ -12455,13 +12305,6 @@ function AutoBand.stop_runtime_hooks()
         AutoBand.wbleader_tell_event_registered = false
     end
     AutoBand.StopWBLeaderTellHighlight()
-    -- If another addon wraps us, leave its chain intact. Our callback passes
-    -- through while paused and must not wrap that addon again on resume.
-    if type(EA_ChatWindow) == "table" and EA_ChatWindow.OnHyperLinkLButtonUp == AutoBand.OnHyperLinkLButtonUp then
-        EA_ChatWindow.OnHyperLinkLButtonUp = AutoBand.chat_hyperlink_original_lbutton_up
-        AutoBand.chat_hyperlink_handler_installed = false
-        AutoBand.chat_hyperlink_original_lbutton_up = nil
-    end
     AutoBand.HideCopyLink()
     AutoBand.copy_link_window_initialized = false
 end
@@ -12473,4 +12316,10 @@ function AutoBand.Shutdown()
     AutoBand.unregister_warband_event_handlers()
     AutoBand.RestoreWarbandMenuCallbacks()
     AutoBand.stop_runtime_hooks()
+    -- The settings link stays active through solo pauses. Leave other addons' wrappers intact.
+    if type(EA_ChatWindow) == "table" and EA_ChatWindow.OnHyperLinkLButtonUp == AutoBand.OnHyperLinkLButtonUp then
+        EA_ChatWindow.OnHyperLinkLButtonUp = AutoBand.chat_hyperlink_original_lbutton_up
+        AutoBand.chat_hyperlink_handler_installed = false
+        AutoBand.chat_hyperlink_original_lbutton_up = nil
+    end
 end

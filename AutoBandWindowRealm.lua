@@ -540,6 +540,8 @@ local TOOLTIPS = {
         local text = "Prints when WB leaders change."
         if AutoBand.is_warband_enabled() ~= true then
             text = text .. "\nInactive while warband features are off."
+        elseif AutoBand.solo_paused then
+            text = text .. "\nPaused while solo."
         end
         return text
     end,
@@ -580,7 +582,8 @@ local TOOLTIPS = {
     end,
     WBLeaders = function()
         local entries = type(AutoBand.WBLeaders) == "table" and AutoBand.WBLeaders.last_entries or nil
-        return C.small_list_tooltip("Lists warband leaders.", entries, leader_row, "WB leaders (last check):")
+        local hint = AutoBand.solo_paused and "Lists cached warband leaders." or "Lists warband leaders."
+        return C.small_list_tooltip(hint, entries, leader_row, "WB leaders (last check):")
     end,
 }
 

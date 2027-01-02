@@ -28,7 +28,7 @@ R.fields = {
     roles = "Lists missing careers and roles with slashes, without the open spot limit.",
     spots = "Shows just the number of open spots.",
     openings = "Shows the count as '1 spot open' or '3 spots open'.",
-    rank = "Shows the minimum CR or RR for the roles you need.",
+    rank = "Shows the CR range or minimum rank for the roles you need.",
     priority = "Shows guild or friend priority when it can affect who gets a spot.",
     leader = "Links the warband leader's name, even when someone else recruits.",
     join = "Shows msg/join for an open warband or msg for a closed one, plus the leader link.",
@@ -238,15 +238,19 @@ local function sample_roster(profile)
     else
         return nil
     end
+    local saved = AutoBand.saved
+    local capped = not profile.free and saved.autokick_low_rank_enabled and saved.max_cr_enabled
     local wb = AB_wb:new()
     wb:set_groups()
     for i, count in ipairs(profile.counts) do
         local id = pool[i]
+        local role = AB_const.CAREERLINE_MAP[id]
+        local level = capped and AutoBand.get_effective_saved_rank_requirement_for_role(role) or 40
         for _ = 1, count do
             local index = wb.player_count + 1
             local group = wb.group[math.ceil(index / AB_const.GROUP_SIZE)]
             group[#group + 1] = {
-                name = "Example " .. index, careerLine = id, level = 40, role = AB_const.CAREERLINE_MAP[id],
+                name = "Example " .. index, careerLine = id, level = level, role = role,
                 zoneNum = tonumber(player.zoneNum) or 0, isGroupLeader = index == 1,
             }
             wb.player_count = index
@@ -256,6 +260,7 @@ local function sample_roster(profile)
     local settings = {
         max_tanks = 8, max_healers = 8, max_dps = 8, max_mdps = 4, max_rdps = 4,
         autokick_enabled = not profile.free, dps_weighting_enabled = profile.split == true,
+        autokick_low_rank_enabled = capped, max_cr_enabled = capped, max_cr = capped and saved.max_cr or nil,
         backfill_enabled = profile.backfill == true, lead_color_name = AutoBand.saved.lead_color_name,
         guild_priority_mode = profile.guild and "promote" or "off",
         friend_priority_mode = profile.friend and "promote" or "off",
@@ -278,7 +283,7 @@ function R.preview_fields(index)
     if profile then
         wb, sample = sample_roster(profile)
         if not wb then return nil, true, "Waiting for realm" end
-    elseif AutoBand.is_warband_enabled() and AutoBand.is_in_active_warband() then
+    elseif AutoBand.is_warband_enabled() and AutoBand.actions_enabled() and AutoBand.is_in_active_warband() then
         local ok, roster = pcall(read_roster)
         if ok then wb = roster end
     end

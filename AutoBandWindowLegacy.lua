@@ -351,7 +351,8 @@ local function old_config()
     classic_setting("BackFillNoHeadsUps",324,519,414)
     label(p.."BackFillNoHeadsUpsLabel","No tells")
     classic_setting("KickLowRank",30,559,294,"AutoKickLowRank")
-    label(p.."AutoKickLowRankLabel","AKick below required rank")
+    label(p.."AutoKickLowRankLabel","Rank requirement")
+    classic_setting("MaxCR",324,559,414)
     for i,k in ipairs({"Rank","HealerRank","DpsRank"}) do
         local x=30+(i-1)*134
         move(p..k.."ReqLabel",p,x,601,58,26)
@@ -399,7 +400,8 @@ local function configuration()
     check(p,"ExcludeRealmHealerAltSpec",306,151,242)
     check(p,"BWSorcAsMDPS",24,190,246)
     move(p.."CustomRolesLink",p,306,193)
-    check(p,"KickLowRank",24,230,524,"AutoKickLowRank")
+    check(p,"KickLowRank",24,230,246,"AutoKickLowRank")
+    check(p,"MaxCR",306,230,242)
     rank("Rank","MinRankValue",52,271,60)
     rank("HealerRank","MinHealerRankValue",232,271,60)
     rank("DpsRank","MinDpsRankValue",412,271,60)
@@ -603,14 +605,18 @@ local function pin(name,x,y,w,h)
     move(shell..name,shell,x,y,w,h)
 end
 
--- Keep the title and OFF indicator together between the two edge actions.
-function Layout.Title(disabled)
+-- Center the title and status between Theme and More in both native layouts.
+function Layout.Title(status)
     local n = shell.."LegacyTitleText"
+    local marker = status == "PAUSED" and 72 or 40
+    local offset = status and (marker + 4) / 2 or 0
+    local x = AutoBandWindow.WIDTH/2 - 61 - offset + (status and 3 or 0)
     WindowClearAnchors(n)
-    WindowSetDimensions(n,128,35)
-    WindowAddAnchor(n,"topleft",shell,"topleft",AutoBandWindow.WIDTH/2-64-(disabled and 38 or 0),0)
+    WindowSetDimensions(n,122,35)
+    WindowAddAnchor(n,"topleft",shell,"topleft",x,0)
     LabelSetTextAlign(n,"center")
     LabelSetText(n,L"AutoBand")
+    pin("WarbandDisabledLabel",x+126,9,marker,20)
 end
 
 function Layout.Page(id)
@@ -619,7 +625,6 @@ function Layout.Page(id)
     local top = compact and 67 or 134
     -- Include the template footer in its parent's input rectangle on WAR-64.
     move(body,shell,0,top,w,h-top-(id==AB_const.TABS_TEMPLATE and 0 or (compact and 65 or 78)))
-    pin("WarbandDisabledLabel",w/2+29,9,62,20)
     if compact then
         move(shell.."PageDefaultsButton",shell,125,-12,200,39,"bottomleft","bottomleft")
     else
@@ -820,10 +825,13 @@ local function extra_check(p,k,x,y,w)
     move(p..k.."Label",options,x+28,y+3,w,26)
 end
 
+-- Four tabs leave 38 units at each edge, clear of the 37-unit Close button.
+local four_tab_width = 131
+
 local function configure_more()
     extra_tabs = {}
     local ids = compact and {1,8,7,4} or {1,8}
-    local tw = compact and 135 or 170
+    local tw = compact and four_tab_width or 170
     local edge = (600-#ids*tw)/2
     LabelSetText(extras.."TitleBarText",L"AutoBand - More")
     -- A sibling button can draw through Options but lose clicks to it.
@@ -900,7 +908,7 @@ function Layout.OnTheme()
     menu.Finalize(id)
 end
 
--- Use the same overlay as WB OFF. The stock title moves above normal
+-- Use the same overlay as the status label. The stock title moves above normal
 -- buttons after dragging. Changing the font must not shrink the hit areas.
 local function header_action(name,text,x,width,click,hover)
     if native_window(name,"AutoBandLegacyAction",shell,x,3,width,28) then
@@ -936,7 +944,8 @@ function Layout.Apply(key)
     for _,name in ipairs(sidebar) do WindowSetShowing(shell..name,not legacy) end
     WindowSetShowing(tpl.."GridBands",not legacy)
     if legacy then
-        local width, count, start = compact and 124 or 135, compact and 3 or 4, compact and 25 or 30
+        local width, count = compact and 124 or four_tab_width, compact and 3 or 4
+        local start = compact and 25 or (600-count*width)/2
         local right = start + count*width
         native_window(shell.."LegacyLeft","EA_Window_TabSeparatorLeftSide",shell,0,61,start,6)
         native_window(shell.."LegacyRight","EA_Window_TabSeparatorRightSide",shell,right,61,(compact and 450 or 600)-right,6)

@@ -752,14 +752,12 @@ function AutoBand.refresh_realmrank_ui_if_visible()
     if type(AutoBandWindow.showing) ~= "function" or AutoBandWindow.showing() ~= true then
         return false
     end
-    if AutoBandWindow.SelectedTab ~= AB_const.TABS_CONFIG and AutoBandWindow.SelectedTab ~= AB_const.TABS_REALM then
-        return false
-    end
-    if type(AutoBandWindow.RefreshVisiblePage) ~= "function" then
-        return false
-    end
-    AutoBandWindow.RefreshVisiblePage()
-    return true
+    local config = AutoBandWindow.SelectedTab == AB_const.TABS_CONFIG
+    local realm = AutoBandWindow.SelectedTab == AB_const.TABS_REALM or
+        (AutoBandWindowLegacy and AutoBandWindowLegacy.ExtraVisible(AB_const.TABS_REALM))
+    if config then AutoBandWindowConfig.RefreshRankAvailability() end
+    if realm then AutoBandWindowRealm.Refresh() end
+    return config or realm == true
 end
 
 function AutoBand.realmrank_maybe_warn_requirement_snapshot(low_rank_enforcement_enabled, tank_rank, healer_rank, dps_rank)
@@ -854,7 +852,7 @@ function AutoBand.realmrank_maybe_send_pending_notice(player_name, required_rank
     end
 
     local req_text = AutoBand.format_rank_requirement_value(required_rank)
-    notify_fn(player_name, "Heads up: we're confirming your " .. req_text .. " before enforcing this requirement.")
+    notify_fn(player_name, "Heads up! We're checking your RR for this " .. req_text .. " WB.")
     state[key] = true
     return true
 end
@@ -990,7 +988,14 @@ function AutoBand.get_self_rank_requirement_cap()
     return rr_cap
 end
 
+local function cr_band(limit)
+    local floor = AB_const.MINIMUM_RANK
+    if limit == 1 or limit == floor then return tostring(limit) .. " only" end
+    return (limit < floor and "1-" or tostring(floor) .. "-") .. tostring(limit)
+end
+
 local function format_metric_rank_token(metric, rank_value)
+    if metric == "CR" and AutoBand.saved and AutoBand.saved.max_cr_enabled then return "CR " .. cr_band(rank_value) end
     return tostring(metric) .. tostring(rank_value) .. "+"
 end
 
@@ -1051,8 +1056,57 @@ local function get_saved_rank_requirement_triplet(raw_saved)
     return tank_rank, healer_rank, dps_rank
 end
 
+-- Minimums (including RR) and career rank caps are saved independently.
+AutoBand.get_min_rank_requirements = get_saved_rank_requirement_triplet
+
+local function cr_limit(value)
+    local n = tonumber(value)
+    if not n or n ~= n then return AB_const.MAX_CR_CAP end
+    return math.max(1, math.min(AB_const.MAX_CR_CAP, math.floor(n)))
+end
+
+function AutoBand.copy_max_cr(saved)
+    local limits = saved.max_cr
+    if type(limits) ~= "table" and saved.max_cr_enabled ~= true then return nil end
+    if type(limits) ~= "table" then limits = {} end
+    return {tank=cr_limit(limits.tank), healer=cr_limit(limits.healer), dps=cr_limit(limits.dps)}
+end
+
+function AutoBand.restore_max_cr_settings(saved, settings)
+    local mode = settings.max_cr_enabled == true
+    local old, limits = saved.max_cr, AutoBand.copy_max_cr(settings)
+    local changed = (saved.max_cr_enabled == true) ~= mode or
+        (mode and (not old or old.tank ~= limits.tank or old.healer ~= limits.healer or old.dps ~= limits.dps))
+    saved.max_cr_enabled, saved.max_cr = mode, limits
+    if changed then AutoBand.cancel_rank_work() end
+    return changed
+end
+
+function AutoBand.set_max_cr_enabled(enabled, cap)
+    local saved = AutoBand.saved
+    local mode = enabled == true
+    local limits = saved.max_cr
+    if mode and cap then
+        cap = cr_limit(cap)
+        if saved.max_cr_enabled and limits and limits.tank == cap and limits.healer == cap and limits.dps == cap then return end
+        saved.max_cr = {tank=cap, healer=cap, dps=cap}
+    elseif mode == saved.max_cr_enabled then
+        return
+    end
+    saved.max_cr_enabled = mode
+    if mode and not saved.max_cr then saved.max_cr = AutoBand.copy_max_cr(saved) end
+    AutoBand.arm_rank_requirement_grace()
+    AutoBand.mark_template_settings_modified()
+    AutoBand.refresh_settings_ui()
+end
+
 function AutoBand.get_saved_rank_requirements(raw_saved)
-    return get_saved_rank_requirement_triplet(raw_saved)
+    local saved = raw_saved or AutoBand.saved or {}
+    if saved.max_cr_enabled then
+        local limits = saved.max_cr or AutoBand.copy_max_cr(saved)
+        return limits.tank, limits.healer, limits.dps
+    end
+    return get_saved_rank_requirement_triplet(saved)
 end
 
 function AutoBand.sync_legacy_rank_requirement_fields(raw_saved)
@@ -1079,6 +1133,15 @@ function AutoBand.sync_legacy_rank_requirement_fields(raw_saved)
 end
 
 function AutoBand.set_saved_rank_requirements(tank_rank, healer_rank, dps_rank, raw_saved)
+    local saved = raw_saved or AutoBand.saved
+    if saved and saved.max_cr_enabled then
+        saved.max_cr = {tank=cr_limit(tank_rank), healer=cr_limit(healer_rank), dps=cr_limit(dps_rank)}
+        return AutoBand.get_saved_rank_requirements(saved)
+    end
+    return AutoBand.set_min_rank_requirements(tank_rank, healer_rank, dps_rank, raw_saved)
+end
+
+function AutoBand.set_min_rank_requirements(tank_rank, healer_rank, dps_rank, raw_saved)
     local saved = raw_saved
     if type(saved) ~= "table" then
         if type(AutoBand.saved) ~= "table" then
@@ -1120,6 +1183,9 @@ function AutoBand.get_effective_rank_requirements(required_rank_tank, required_r
     local tank_rank = AutoBand.normalize_rank_requirement_value(required_rank_tank, 0)
     local healer_rank = AutoBand.normalize_rank_requirement_value(required_rank_healer, tank_rank)
     local dps_rank = AutoBand.normalize_rank_requirement_value(required_rank_dps, tank_rank)
+    if AutoBand.saved and AutoBand.saved.max_cr_enabled then
+        return cr_limit(tank_rank), cr_limit(healer_rank), cr_limit(dps_rank)
+    end
     local self_cap = AutoBand.get_self_rank_requirement_cap()
     if self_cap ~= nil then
         local self_role = get_self_rank_requirement_role()
@@ -1139,7 +1205,7 @@ function AutoBand.get_effective_rank_requirements(required_rank_tank, required_r
 end
 
 function AutoBand.get_effective_saved_rank_requirements()
-    local tank_rank, healer_rank, dps_rank = get_saved_rank_requirement_triplet(AutoBand.saved or {})
+    local tank_rank, healer_rank, dps_rank = AutoBand.get_saved_rank_requirements()
     return AutoBand.get_effective_rank_requirements(tank_rank, healer_rank, dps_rank)
 end
 
@@ -1157,67 +1223,38 @@ function AutoBand.get_effective_saved_rank_requirement_for_role(role, tank_rank,
     return dps_rank
 end
 
+function AutoBand.rank_kick_reason(required, level)
+    local maximum = AutoBand.saved.max_cr_enabled
+    local floor = AB_const.MINIMUM_RANK
+    level = tonumber(level)
+    if level and level > 0 and level < floor and (required == floor or (maximum and required >= floor)) then
+        return "This is a T2+ WB. Feel free to rejoin at CR" .. floor .. "!"
+    end
+    if maximum then return "Sorry, this WB is for CR " .. cr_band(required) .. "." end
+    return "Sorry, this WB requires " .. AutoBand.format_rank_requirement_value(required) .. "."
+end
+
+function AutoBand.rank_replacement_reason(candidate)
+    if candidate.rank_unknown then return "Couldn't confirm your RR. Please try again shortly!" end
+    local required = candidate.required_rank
+    if AutoBand.saved.max_cr_enabled and required ~= 1 and required ~= AB_const.MINIMUM_RANK then
+        return "We need your spot for someone in the CR " .. cr_band(required) .. " range. Thanks for joining!"
+    end
+    local rank = AutoBand.saved.max_cr_enabled and ("CR" .. required) or AutoBand.format_rank_requirement_value(required)
+    return "We need your spot for someone with " .. rank .. ". Thanks for joining!"
+end
+
 function AutoBand.realmrank_build_backfill_warning_message(risk)
-    if risk and risk.mode == "rank-only" then
-        local rank_required = risk.required_rank
-        if rank_required == nil and type(AutoBand.get_effective_saved_rank_requirement_for_role) == "function" then
-            rank_required = AutoBand.get_effective_saved_rank_requirement_for_role(risk and risk.role)
-        end
-        if rank_required == nil and AutoBand.saved then
-            rank_required = AutoBand.saved.min_rank
-        end
-        if rank_required == nil then
-            rank_required = 0
-        end
-
-        local required_metric = risk.required_metric
-        if not required_metric then
-            required_metric = AutoBand.get_rank_requirement_metric_label(rank_required)
-        end
-
-        local rank_text = format_metric_rank_token(required_metric, rank_required)
-        if risk.rank_unknown and required_metric == "RR" then
-            return "Heads up: " .. rank_text .. " required. Your RR is still unconfirmed, so you may be removed later if more players join."
-        end
-        return "Heads up: " .. rank_text .. " required. You may be removed later if more players join."
+    local rank = AutoBand.format_rank_requirement_value(risk.required_rank)
+    local reason
+    if risk.rank_unknown then
+        reason = "This WB requires " .. rank .. " and we couldn't confirm your RR."
+    elseif AutoBand.saved.max_cr_enabled then
+        reason = "This WB is for " .. rank .. "."
+    else
+        reason = "We're looking for " .. rank .. "."
     end
-
-    local role_label = tostring((risk and risk.role_label) or "role")
-    local blocking_required_slot = risk and risk.blocking_required_slot == true
-    local queued_below_rank = risk and risk.queued_below_rank == true
-    local required_metric = nil
-    local required_rank = nil
-    if risk and risk.required_rank then
-        required_rank = risk.required_rank
-        required_metric = risk.required_metric or AutoBand.get_rank_requirement_metric_label(required_rank)
-    end
-
-    if queued_below_rank and not blocking_required_slot then
-        if risk and risk.rank_unknown and required_metric == "RR" and required_rank then
-            return "Heads up: " .. role_label .. " requires " .. format_metric_rank_token(required_metric, required_rank) .. ". Your RR is still unconfirmed, and you may be removed later if matching players join."
-        elseif required_rank and required_metric then
-            return "Heads up: " .. role_label .. " requires " .. format_metric_rank_token(required_metric, required_rank) .. ". You may be removed later if matching players join."
-        end
-        return "Heads up: your current " .. role_label .. " spot may need to open later."
-    end
-
-    if blocking_required_slot then
-        if risk.rank_unknown and required_metric == "RR" and required_rank then
-            return "Heads up: " .. role_label .. " requires " .. format_metric_rank_token(required_metric, required_rank) .. ". Your RR is still unconfirmed, so you may be removed if matching players join."
-        elseif required_rank and required_metric then
-            return "Heads up: " .. role_label .. " requires " .. format_metric_rank_token(required_metric, required_rank) .. ". You may be removed if matching players join."
-        else
-            return "Heads up: your current " .. role_label .. " spot may need to open if matching players join."
-        end
-    end
-
-    if required_rank and required_metric and risk and risk.below_rank then
-        return "Heads up: your role (" .. role_label .. ") is overfilled. " .. format_metric_rank_token(required_metric, required_rank) .. " required; you may be removed if matching players join."
-    end
-    if required_rank and required_metric and risk and risk.rank_unknown and required_metric == "RR" then
-        return "Heads up: your role (" .. role_label .. ") is overfilled. " .. format_metric_rank_token(required_metric, required_rank) .. " required; your RR is still unconfirmed and you may be removed if matching players join."
-    end
-    return "Heads up: your role (" .. role_label .. ") is overfilled and you may be removed if matching players join."
+    return "Heads up! " .. reason .. " You may be replaced as we fill up."
 end
 
 function AutoBand.realmrank_build_backfill_safe_message(prev_state, current_state)
@@ -1264,6 +1301,22 @@ local function format_rank_requirement_short_value(required_rank)
         return tostring(normalized) .. "+"
     end
     return metric .. tostring(normalized) .. "+"
+end
+
+-- In capped mode both endpoints matter. Keep only the roles being recruited
+-- and use short labels in a crowded party note.
+local function max_cr_text(roles, same, style)
+    if same then return "CR " .. cr_band(roles[1].rank) end
+    local parts = {}
+    local short = style == "short"
+    local labels = short and {tank="T",healer="H",dps="D"} or {tank="Tanks",healer="Healers",dps="DPS"}
+    for _, role in ipairs(roles) do
+        local band = cr_band(role.rank)
+        if short then band = band:gsub(" only$", "") end
+        parts[#parts+1] = labels[role.key] .. (short and " " or " CR ") .. band
+    end
+    if short then return "CR " .. table.concat(parts, "/") end
+    return table.concat(parts, ", ")
 end
 
 function AutoBand.build_rank_requirement_text(required_rank_tank, required_rank_healer, required_rank_dps, style, opts)
@@ -1314,6 +1367,8 @@ function AutoBand.build_rank_requirement_text(required_rank_tank, required_rank_
         all_same = (tank_rank == healer_rank) and (healer_rank == dps_rank)
         visible_rank = tank_rank
     end
+
+    if AutoBand.saved and AutoBand.saved.max_cr_enabled then return max_cr_text(visible_roles, all_same, style) end
 
     if visible_count == 1 then
         local entry = visible_roles[1]
@@ -1454,6 +1509,8 @@ function AutoBand.realmrank_init_saved_rank_settings()
     AutoBand.saved.min_rank_healer = normalize_saved_rank_requirement(healer_rank, "Minimum healer rank requirement")
     AutoBand.saved.min_rank_dps = normalize_saved_rank_requirement(dps_rank, "Minimum dps rank requirement")
     AutoBand.sync_legacy_rank_requirement_fields(AutoBand.saved)
+    AutoBand.saved.max_cr_enabled = AutoBand.saved.max_cr_enabled == true
+    AutoBand.saved.max_cr = AutoBand.copy_max_cr(AutoBand.saved)
 
     if AutoBand.apply_saved_rank_requirement_startup_policy then
         AutoBand.apply_saved_rank_requirement_startup_policy()
@@ -1465,6 +1522,7 @@ function AutoBand.apply_saved_rank_requirement_startup_policy()
         return false, "settings unavailable", "missing_saved"
     end
 
+    if AutoBand.saved.max_cr_enabled then return false, nil, "not_needed" end
     local min_rank_tank, min_rank_healer, min_rank_dps = get_saved_rank_requirement_triplet(AutoBand.saved)
 
     local needs_rr =
@@ -1528,7 +1586,16 @@ function AutoBand.get_rank_requirement_status_for_player(player, required_rank, 
             end
             status.has_rank_info = true
             status.rank_value = level
-            status.below_required = level < normalized_required
+            if AutoBand.saved and AutoBand.saved.max_cr_enabled then
+                -- below_required is the shared ineligibility flag used by backfill and recruiting.
+                -- A missing level (0) is not evidence that a player fails the requirement.
+                if level < 1 then status.has_rank_info = false return status end
+                local floor = AB_const.MINIMUM_RANK
+                status.below_required = (level > normalized_required or (normalized_required >= floor and level < floor))
+                    and not AutoBand.is_addon_user_kick_target(player.name)
+            else
+                status.below_required = level < normalized_required
+            end
         end
         return status
     end
